@@ -337,11 +337,10 @@ juce::StringArray Updater::notePoints(const juce::String& notes) {
     return out;
 }
 
-void Updater::checkInBackgroundIfDue(juce::Component* parent, juce::PropertySet& settings) {
+void Updater::checkInBackground(juce::Component* parent) {
     if (currentBuild() <= 0 || (platformKey().isEmpty() && !demoMode())) return;
-    const juce::int64 now = juce::Time::currentTimeMillis();
-    if (now - settings.getValue("lastUpdateCheck", "0").getLargeIntValue() < 20LL * 3600 * 1000 && !demoMode()) return;
-    settings.setValue("lastUpdateCheck", juce::String(now));
+    // Every start asks: releases can follow each other within hours, and the request is one
+    // small file. Without a connection the check ends silently.
     juce::Timer::callAfterDelay(5000, [this, sp = juce::Component::SafePointer<juce::Component>(parent)] {
         if (sp != nullptr) check(sp, false);
     });

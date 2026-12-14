@@ -194,7 +194,7 @@ Auf Windows (ab 10) `Raumklang-<Version>-Windows-Setup.exe` starten. Das Setup i
 
 Auf Linux (x86_64, gebaut auf Ubuntu 24.04, läuft auf Distributionen mit gleich neuer oder neuerer glibc) `Raumklang-<Version>-Linux-x86_64.tar.gz` entpacken und im Ordner `./install.sh` ausführen. Ein Installer ist nicht nötig, das Skript braucht keine Administratorrechte: Die App kommt nach `~/.local/share/raumklang` und ins Anwendungsmenü, die VST3-Plugins nach `~/.vst3`. `./install.sh --remove` entfernt alles wieder. Audio läuft über ALSA oder JACK, unter PipeWire über pipewire-jack. Unter Linux aktualisiert sich die App nicht selbst.
 
-DAW und App müssen mit derselben Abtastrate laufen. Jeder Stand auf `main` ersetzt den Download durch die neueste Version. Die App sucht einmal am Tag selbst nach einer neuen Version und aktualisiert sich samt Plugins nach Rückfrage (*Hilfe → Nach Updates suchen*). Download und Update funktionieren nur, solange das Repository öffentlich ist.
+DAW und App müssen mit derselben Abtastrate laufen. Jeder Stand auf `main` ersetzt den Download durch die neueste Version. Die App sucht bei jedem Start selbst nach einer neuen Version und aktualisiert sich samt Plugins nach Rückfrage (*Hilfe → Nach Updates suchen*). Download und Update funktionieren nur, solange das Repository öffentlich ist.
 
 ## Mit KI entwickelt
 
