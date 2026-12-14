@@ -2,6 +2,7 @@
 
 ## Unveröffentlicht
 
+- Hilfe mit Bildern: Jedes der acht Themen beginnt mit einer Grafik (Schritte, Lautsprecher-Layout mit Azimut und Trennfrequenz, Einmessen, Quellen mit Bewegung, Aufbau des Halls, Signalweg der Ausgabe, Szenenwechsel, Weg zwischen DAW und App). Die Abschnitte stehen in Karten. Die Grafiken folgen dem dunklen und hellen Theme.
 - Update auf dem Mac repariert: Nach einem Update blieb die alte Version als „Raumklang.app.alt“ im Programme-Ordner liegen, weil macOS dem Aufräum-Skript das Löschen einer App verweigert. Das Dock öffnete danach weiter diese alte Version, und das nächste Update landete unter falschem Namen und startete nicht. Jetzt entfernt die App ihre alte Version selbst, installiert immer nach „Raumklang.app“ und räumt liegen gebliebene alte Versionen beim Start weg.
 - Update-Protokoll ausführlicher: Es nennt, von wo die App läuft, wohin die neue Version kommt und ob Aufräumen und Neustart gelungen sind.
 - Update-Suche bei jedem Start: Die App fragt jetzt bei jedem Start nach einer neuen Version, bisher höchstens alle 20 Stunden. Ein Update, das am selben Tag erscheint, wird so beim nächsten Start angeboten.
