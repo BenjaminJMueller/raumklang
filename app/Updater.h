@@ -22,8 +22,8 @@ public:
     ~Updater() override;
     /// `manual`: also report "up to date" and errors (menu item). Message thread.
     void check(juce::Component* parent, bool manual);
-    /// Checks at most once a day, a few seconds after start. Message thread.
-    void checkInBackgroundIfDue(juce::Component* parent, juce::PropertySet& settings);
+    /// Checks a few seconds after every start; says nothing unless there is an update. Message thread.
+    void checkInBackground(juce::Component* parent);
     /// After a restart: tells whether the last update was installed. Message thread.
     void showResultOfLastUpdate(juce::Component* parent);
     /// Build number of this app (0 = local build: no automatic updates).
