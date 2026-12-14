@@ -38,6 +38,9 @@ public:
     static bool parse(const juce::String& json, const juce::String& platform, Info& out);
     /// The release notes as single points (one per line, leading "- " removed). Exposed for tests.
     static juce::StringArray notePoints(const juce::String& notes);
+    /// Name the installed bundle must have, from the name of the running one: an update that
+    /// was not cleaned up leaves the app running as "Raumklang.app.alt". Exposed for tests.
+    static juce::String bundleNameToInstall(const juce::String& runningBundleName);
 
 private:
     void run() override;
@@ -54,6 +57,7 @@ private:
     std::atomic<juce::int64> received_{0};
     Info info_;
     juce::File tmp_;
+    juce::File oldBundle_; ///< macOS: the replaced bundle, removed by the app itself just before it quits
 };
 
 } // namespace rkapp

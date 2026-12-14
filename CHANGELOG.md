@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+- Update auf dem Mac repariert: Nach einem Update blieb die alte Version als „Raumklang.app.alt“ im Programme-Ordner liegen, weil macOS dem Aufräum-Skript das Löschen einer App verweigert. Das Dock öffnete danach weiter diese alte Version, und das nächste Update landete unter falschem Namen und startete nicht. Jetzt entfernt die App ihre alte Version selbst, installiert immer nach „Raumklang.app“ und räumt liegen gebliebene alte Versionen beim Start weg.
+- Update-Protokoll ausführlicher: Es nennt, von wo die App läuft, wohin die neue Version kommt und ob Aufräumen und Neustart gelungen sind.
 - Hilfe in der App: Über das Fragezeichen oben rechts, das Hilfe-Menü oder F1 öffnet sich eine Hilfe mit acht Themen: Überblick, Lautsprecher, Einmessen, Quellen, Raum, Ausgabe, Szenen und DAW-Plugins.
 - Kürzere Erklärungen: Die 16 längsten Texte hinter den (i)-Symbolen und in den Messanleitungen sind gekürzt und fachlich geschärft. Ausführliches steht jetzt in der Hilfe.
 - Zwei Kunstköpfe mitgeliefert: Unter HRTF stehen jetzt der Neumann KU 100 (TH Köln, 2702 Richtungen) und der KEMAR (MIT Media Lab, 710 Richtungen) direkt zur Wahl, ohne Datei und ohne Download. Der Download der App wächst dadurch um rund 4,6 MB.

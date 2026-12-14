@@ -347,7 +347,28 @@ void Updater::checkInBackgroundIfDue(juce::Component* parent, juce::PropertySet&
     });
 }
 
+juce::String Updater::bundleNameToInstall(const juce::String& runningBundleName) {
+    juce::String name = runningBundleName;
+    // "Raumklang.app.alt", "Raumklang.app.alt.alt", "Raumklang.app.alt-1765…": back to the plain name.
+    const int cut = name.indexOfIgnoreCase(".app.alt");
+    if (cut >= 0) name = name.substring(0, cut + 4);
+    return name.endsWithIgnoreCase(".app") ? name : juce::String("Raumklang.app");
+}
+
 void Updater::showResultOfLastUpdate(juce::Component* parent) {
+#if JUCE_MAC
+    {
+        // Old bundles an earlier update could not remove ("Raumklang.app.alt…") lie next to the
+        // app. The Dock keeps pointing at such a bundle, which starts the old version again.
+        const juce::File running = juce::File::getSpecialLocation(juce::File::currentApplicationFile);
+        if (running.getFileName().endsWithIgnoreCase(".app"))
+            for (const auto& entry : juce::RangedDirectoryIterator(running.getParentDirectory(), false, running.getFileName() + ".alt*", juce::File::findDirectories)) {
+                const juce::File leftover = entry.getFile();
+                const bool gone = leftover.deleteRecursively();
+                log(juce::String(gone ? "Alte Version entfernt: " : "Alte Version ließ sich nicht entfernen: ") + leftover.getFullPathName());
+            }
+    }
+#endif
     const juce::File f = statusFile();
     if (!f.existsAsFile()) return;
     const juce::StringArray lines = juce::StringArray::fromLines(f.loadFileAsString().trim());
@@ -601,11 +622,14 @@ void Updater::download() {
     statusFile().deleteFile();
 
 #if JUCE_MAC
-    const juce::File app = juce::File::getSpecialLocation(juce::File::currentApplicationFile);
     // The app swaps its own bundle while it still runs (macOS allows a running app to be renamed;
     // the process keeps its files open). Done here and not in a script after quitting: an app may
     // change itself, but a script started by it is a different process, which App Management
     // ("App-Verwaltung", macOS 13 and later) may block. That left the old version in place.
+    const juce::File running = juce::File::getSpecialLocation(juce::File::currentApplicationFile);
+    // Where the new version goes. Normally the running bundle's own path; an app that still runs
+    // from a leftover "Raumklang.app.alt" installs to "Raumklang.app" beside it.
+    const juce::File app = running.getParentDirectory().getChildFile(bundleNameToInstall(running.getFileName()));
     auto manualCopy = [this, folder, app](const juce::String& why) {
         log(why);
         const juce::File copy = juce::File::getSpecialLocation(juce::File::userHomeDirectory).getChildFile("Downloads").getChildFile("Raumklang-Update");
@@ -631,15 +655,34 @@ void Updater::download() {
                                tr("Schließen"), [this] { closeSheet(); });
         });
     };
-    if (app.getFullPathName().startsWith("/Volumes/")) {
-        manualCopy("App läuft aus einem Disk-Image: " + app.getFullPathName());
+    if (running.getFullPathName().startsWith("/Volumes/")) {
+        manualCopy("App läuft aus einem Disk-Image: " + running.getFullPathName());
         return;
     }
-    const juce::File alt = app.getParentDirectory().getChildFile(app.getFileName() + ".alt");
-    alt.deleteRecursively();
-    if (!app.moveFileTo(alt)) {
-        manualCopy("Alte App ließ sich nicht umbenennen: " + app.getFullPathName());
+    if (running.getFullPathName().contains("/AppTranslocation/")) {
+        // Started from Downloads or a similar place, macOS runs a temporary read-only copy:
+        // replacing that copy would leave the real app untouched.
+        manualCopy("App läuft aus einer temporären Kopie von macOS (App Translocation): " + running.getFullPathName());
         return;
+    }
+    log("Läuft aus " + running.getFullPathName() + ", neue Version kommt nach " + app.getFullPathName());
+    juce::File alt; // the bundle this process runs from, once it is out of the way
+    if (running == app) {
+        alt = app.getParentDirectory().getChildFile(app.getFileName() + ".alt");
+        alt.deleteRecursively();
+        if (alt.exists()) alt = app.getParentDirectory().getChildFile(app.getFileName() + ".alt-" + juce::String(juce::Time::currentTimeMillis()));
+        if (!app.moveFileTo(alt)) {
+            manualCopy("Alte App ließ sich nicht umbenennen: " + app.getFullPathName());
+            return;
+        }
+    } else {
+        // Running from a leftover bundle: it stays where it is until the new version is in place.
+        alt = running;
+        app.deleteRecursively();
+        if (app.exists()) {
+            manualCopy("Vorhandene App ließ sich nicht ersetzen: " + app.getFullPathName());
+            return;
+        }
     }
     {
         juce::ChildProcess cp;
@@ -648,11 +691,12 @@ void Updater::download() {
                         app.getChildFile("Contents/MacOS").isDirectory();
         if (!ok) {
             app.deleteRecursively();
-            alt.moveFileTo(app);
+            if (running == app) alt.moveFileTo(app);
             manualCopy("Kopieren der neuen App fehlgeschlagen, alte App bleibt");
             return;
         }
     }
+    oldBundle_ = alt;
     log("Neue App liegt an ihrem Platz: " + app.getFullPathName());
     statusFile().replaceWithText("ok\n");
 
@@ -660,11 +704,12 @@ void Updater::download() {
     const juce::File script = tmp_.getChildFile("update.sh");
     script.replaceWithText(
         "#!/bin/sh\n"
-        "APP=\"$1\"; NEW=\"$2\"; PID=\"$3\"; TMP=\"$4\"; LOG=\"$5\"\n"
+        "APP=\"$1\"; NEW=\"$2\"; PID=\"$3\"; TMP=\"$4\"; LOG=\"$5\"; OLD=\"$6\"\n"
         "exec >>\"$LOG\" 2>&1\n"
         "echo \"$(date '+%F %T')  Skript: warte auf das Ende von Raumklang ($PID)\"\n"
         "N=0; while kill -0 \"$PID\" 2>/dev/null && [ $N -lt 100 ]; do sleep 0.3; N=$((N+1)); done\n"
-        "rm -rf \"$APP.alt\"\n"
+        "[ -n \"$OLD\" ] && [ -e \"$OLD\" ] && rm -rf \"$OLD\"\n"
+        "[ -n \"$OLD\" ] && [ -e \"$OLD\" ] && echo \"$(date '+%F %T')  Skript: alte Version ließ sich nicht entfernen: $OLD\"\n"
         "AU=\"$HOME/Library/Audio/Plug-Ins/Components\"; VST=\"$HOME/Library/Audio/Plug-Ins/VST3\"\n"
         "mkdir -p \"$AU\" \"$VST\"\n"
         "for p in \"$NEW\"/Plugins/*.component; do [ -e \"$p\" ] && rm -rf \"$AU/$(basename \"$p\")\" && /usr/bin/ditto \"$p\" \"$AU/$(basename \"$p\")\"; done\n"
@@ -672,7 +717,7 @@ void Updater::download() {
         "/usr/bin/xattr -dr com.apple.quarantine \"$APP\" \"$AU\"/Raumklang*.component \"$VST\"/Raumklang*.vst3 2>/dev/null\n"
         "killall -9 AudioComponentRegistrar 2>/dev/null\n"
         "echo \"$(date '+%F %T')  Skript: fertig, starte die neue Version\"\n"
-        "/usr/bin/open \"$APP\"\n"
+        "/usr/bin/open \"$APP\" || echo \"$(date '+%F %T')  Skript: Start der neuen Version fehlgeschlagen ($?)\"\n"
         "rm -rf \"$TMP\"\n");
     juce::ChildProcess chmod;
     chmod.start(juce::StringArray{"/bin/chmod", "755", script.getFullPathName()});
@@ -680,9 +725,9 @@ void Updater::download() {
     // Detached: survives the app quitting. If it does not start, the new version is in place
     // anyway and starts with the next click on the icon.
     juce::ChildProcess launcher;
-    const bool launched = launcher.start(juce::StringArray{"/bin/sh", "-c", "nohup \"$0\" \"$1\" \"$2\" \"$3\" \"$4\" \"$5\" >/dev/null 2>&1 &",
+    const bool launched = launcher.start(juce::StringArray{"/bin/sh", "-c", "nohup \"$0\" \"$1\" \"$2\" \"$3\" \"$4\" \"$5\" \"$6\" >/dev/null 2>&1 &",
                                                            script.getFullPathName(), app.getFullPathName(), folder.getFullPathName(), pid,
-                                                           tmp_.getFullPathName(), logFile().getFullPathName()}) &&
+                                                           tmp_.getFullPathName(), logFile().getFullPathName(), alt.getFullPathName()}) &&
                           launcher.waitForProcessToFinish(5000);
     if (!launched) log("Neustart-Skript ließ sich nicht starten, die neue Version startet beim nächsten Öffnen");
     const bool started = true;
@@ -726,7 +771,16 @@ void Updater::download() {
             sheet_->setButtons({}, {});
         }
         // Quit a moment later, so the sheet is seen; the script waits for this process to end.
-        juce::Timer::callAfterDelay(900, [] {
+        juce::Timer::callAfterDelay(900, [this] {
+#if JUCE_MAC
+            // The app removes its old bundle itself: the script after quitting is another process,
+            // which macOS may not let touch an app. A bundle that stays is what the Dock opens next
+            // time, the old version. The running process keeps its open files until it ends.
+            if (oldBundle_ != juce::File() && oldBundle_.exists()) {
+                const bool gone = oldBundle_.deleteRecursively();
+                log(juce::String(gone ? "Alte Version entfernt: " : "Alte Version bleibt für das Skript: ") + oldBundle_.getFullPathName());
+            }
+#endif
             if (auto* a = juce::JUCEApplication::getInstance()) a->systemRequestedQuit();
         });
     });
