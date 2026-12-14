@@ -194,7 +194,7 @@ On Windows (10 or later) run `Raumklang-<version>-Windows-Setup.exe`. The setup 
 
 On Linux (x86_64, built on Ubuntu 24.04, runs on distributions with the same or a newer glibc) unpack `Raumklang-<version>-Linux-x86_64.tar.gz` and run `./install.sh` in the folder. No installer is needed and the script needs no administrator rights: the app goes to `~/.local/share/raumklang` and into the application menu, the VST3 plugins to `~/.vst3`. `./install.sh --remove` removes everything. Audio runs through ALSA or JACK, with PipeWire through pipewire-jack. On Linux the app does not update itself.
 
-The DAW and the app must run at the same sample rate. Every change on `main` replaces the download with the newest version. The app checks for a new version once a day and, after asking, updates itself and the plugins (*Help → Check for updates*). Download and updates only work while the repository is public.
+The DAW and the app must run at the same sample rate. Every change on `main` replaces the download with the newest version. The app checks for a new version at every start and, after asking, updates itself and the plugins (*Help → Check for updates*). Download and updates only work while the repository is public.
 
 ## Developed with AI
 

@@ -473,7 +473,7 @@ MainComponent::MainComponent()
         statusText_ = tr("Testraum ohne Audiogerät");
     }
 
-    updater_.checkInBackgroundIfDue(this, *settings_);
+    updater_.checkInBackground(this);
     // RAUMKLANG_SCREENSHOTS=<folder>: saves the introduction and every page as PNG, then quits.
     // CI runs it on Windows, so the look there can be checked without a Windows computer.
     const juce::String shots = juce::SystemStats::getEnvironmentVariable("RAUMKLANG_SCREENSHOTS", {});

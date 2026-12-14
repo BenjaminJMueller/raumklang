@@ -22,8 +22,8 @@ public:
     ~Updater() override;
     /// `manual`: also report "up to date" and errors (menu item). Message thread.
     void check(juce::Component* parent, bool manual);
-    /// Checks at most once a day, a few seconds after start. Message thread.
-    void checkInBackgroundIfDue(juce::Component* parent, juce::PropertySet& settings);
+    /// Checks a few seconds after every start; says nothing unless there is an update. Message thread.
+    void checkInBackground(juce::Component* parent);
     /// After a restart: tells whether the last update was installed. Message thread.
     void showResultOfLastUpdate(juce::Component* parent);
     /// Build number of this app (0 = local build: no automatic updates).
@@ -38,6 +38,9 @@ public:
     static bool parse(const juce::String& json, const juce::String& platform, Info& out);
     /// The release notes as single points (one per line, leading "- " removed). Exposed for tests.
     static juce::StringArray notePoints(const juce::String& notes);
+    /// Name the installed bundle must have, from the name of the running one: an update that
+    /// was not cleaned up leaves the app running as "Raumklang.app.alt". Exposed for tests.
+    static juce::String bundleNameToInstall(const juce::String& runningBundleName);
 
 private:
     void run() override;
@@ -54,6 +57,7 @@ private:
     std::atomic<juce::int64> received_{0};
     Info info_;
     juce::File tmp_;
+    juce::File oldBundle_; ///< macOS: the replaced bundle, removed by the app itself just before it quits
 };
 
 } // namespace rkapp
