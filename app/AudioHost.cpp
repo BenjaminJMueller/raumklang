@@ -166,6 +166,11 @@ bool AudioHost::maintain() {
     seenCallbacks_ = n;
     // Wait a moment: a device that is just starting, or a short hiccup, is not dead yet.
     if (onWanted && now - aliveAt_ < 1500.0) return false;
+    // An open ASIO driver is never closed and reopened from here. Some drivers take seconds
+    // before their first callback or deliver none while the hardware is busy, and ASIO4ALL
+    // ends the process with an access violation when it is reopened in that state. ASIO
+    // drivers ask for a restart themselves when they need one.
+    if (onWanted && wantedType_ == "ASIO") return false;
     // Every 2 s at first; a device that keeps failing is tried only every 10 s.
     if (now - reopenAt_ < (reopenTries_ < 3 ? 2000.0 : 10000.0)) return false;
     reopenAt_ = now;
