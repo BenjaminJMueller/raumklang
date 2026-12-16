@@ -27,6 +27,14 @@ juce::AudioProcessorValueTreeState::ParameterLayout makeLayout() {
     p.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"solo", 1}, "Solo", false));
     // Appended last, so automation of existing projects keeps pointing at the right parameters.
     p.push_back(std::make_unique<P>(juce::ParameterID{"subSend", 1}, "Sub-Send", juce::NormalisableRange<float>(-80.0f, 10.0f, 0.1f), -80.0f, A().withLabel("dB")));
+    // Movement templates: the source moves by itself, in time with the song.
+    p.push_back(std::make_unique<juce::AudioParameterChoice>(
+        juce::ParameterID{"motion", 1}, "Bewegung", juce::StringArray{"Aus", "Kreis", "Wirbel", "Acht", "Pendel", "Auf und ab", "Zufall"}, 0));
+    p.push_back(std::make_unique<juce::AudioParameterChoice>(
+        juce::ParameterID{"motionBars", 1}, "Bewegung Dauer",
+        juce::StringArray{"1/4 Takt", "1/2 Takt", "1 Takt", "2 Takte", "4 Takte", "8 Takte", "16 Takte", "32 Takte"}, 4));
+    p.push_back(std::make_unique<P>(juce::ParameterID{"motionSize", 1}, "Bewegung Weite", juce::NormalisableRange<float>(0.0f, 200.0f, 1.0f), 100.0f, A().withLabel("%")));
+    p.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"motionReverse", 1}, "Bewegung Gegenrichtung", false));
     return {p.begin(), p.end()};
 }
 
@@ -38,6 +46,10 @@ SourceProcessor::SourceProcessor()
                          .withOutput("Speakers", juce::AudioChannelSet::stereo(), true)),
       params(*this, nullptr, "RaumklangQuelle", makeLayout()) {
     az_ = params.getRawParameterValue("azimuth");
+    motion_ = params.getRawParameterValue("motion");
+    motionBars_ = params.getRawParameterValue("motionBars");
+    motionSize_ = params.getRawParameterValue("motionSize");
+    motionReverse_ = params.getRawParameterValue("motionReverse");
     el_ = params.getRawParameterValue("elevation");
     dist_ = params.getRawParameterValue("distance");
     spread_ = params.getRawParameterValue("spread");
@@ -256,15 +268,27 @@ void SourceProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     const double rate = getSampleRate();
     const float azimuth = azGuard_.process(az_->load(), rate > 0.0 ? (float)((double)n / rate) : 0.0f);
 
+    // Movement template: where the source is at this point of the song.
+    rk::bridge::TrackParams place;
+    place.azimuthDeg = azimuth;
+    place.elevationDeg = el_->load();
+    place.distance = dist_->load();
+    const auto motion = static_cast<rk::bridge::TrackMotion>(juce::jlimit(0, (int)rk::bridge::TrackMotion::Count - 1, (int)std::lround(motion_->load())));
+    if (motion != rk::bridge::TrackMotion::Off)
+        rk::bridge::applyTrackMotion(place, motion, motionCycles(n), motionSize_->load() * 0.01f, motionReverse_->load() >= 0.5f);
+    shownAz_.store(place.azimuthDeg, std::memory_order_relaxed);
+    shownEl_.store(place.elevationDeg, std::memory_order_relaxed);
+    shownDist_.store(place.distance, std::memory_order_relaxed);
+
     // Send to the app: the app spatialises and plays the track, the DAW track stays silent.
     const auto route = static_cast<Route>(juce::jlimit(0, 2, (int)std::lround(route_->load())));
     const bool toApp = route == Route::App || (route == Route::Automatic && appUsable_.load(std::memory_order_relaxed));
     if (toApp && sender_.slot() >= 0) {
         declickTransportStop(buffer, numIn, n);
         rk::bridge::TrackParams tp;
-        tp.azimuthDeg = azimuth;
-        tp.elevationDeg = el_->load();
-        tp.distance = dist_->load();
+        tp.azimuthDeg = place.azimuthDeg;
+        tp.elevationDeg = place.elevationDeg;
+        tp.distance = place.distance;
         tp.spread = spread_->load() * 0.01f;
         tp.gainDb = gain_->load();
         tp.reverbSendDb = send_->load();
@@ -286,9 +310,9 @@ void SourceProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 
     // Render in the DAW: one output channel per speaker.
     rk::bridge::TrackParams tp;
-    tp.azimuthDeg = azimuth;
-    tp.elevationDeg = el_->load();
-    tp.distance = dist_->load();
+    tp.azimuthDeg = place.azimuthDeg;
+    tp.elevationDeg = place.elevationDeg;
+    tp.distance = place.distance;
     tp.spread = spread_->load() * 0.01f;
     tp.gainDb = gain_->load();
     tp.reverbSendDb = send_->load();
@@ -299,6 +323,33 @@ void SourceProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     rk::bridge::applyTrack(engine, 0, 0, juce::jmax(1, numIn), tp, numIn > 0);
     engine.process(buffer.getArrayOfReadPointers(), numIn, buffer.getArrayOfWritePointers(), numOut, n);
 }
+
+double SourceProcessor::motionCycles(int numSamples) noexcept {
+    // Length of one round in quarter notes: the chosen number of bars in the song's metre.
+    static constexpr double kBars[] = {0.25, 0.5, 1.0, 2.0, 4.0, 8.0, 16.0, 32.0};
+    const double bars = kBars[juce::jlimit(0, 7, (int)std::lround(motionBars_->load()))];
+    double quartersPerBar = 4.0, bpm = 120.0;
+    if (auto* ph = getPlayHead())
+        if (auto pos = ph->getPosition()) {
+            if (auto sig = pos->getTimeSignature(); sig && sig->numerator > 0 && sig->denominator > 0)
+                quartersPerBar = 4.0 * (double)sig->numerator / (double)sig->denominator;
+            if (auto tempo = pos->getBpm(); tempo && *tempo > 1.0) bpm = *tempo;
+            // The song position decides, so every pass and every bounce moves the same way.
+            if (auto ppq = pos->getPpqPosition()) return *ppq / (bars * quartersPerBar);
+            if (auto seconds = pos->getTimeInSeconds()) return *seconds * bpm / 60.0 / (bars * quartersPerBar);
+        }
+    // A host without a song position: the movement simply runs, at 120 bpm.
+    const double rate = getSampleRate();
+    const double now = freeCycles_;
+    if (rate > 0.0) freeCycles_ += (double)numSamples / rate * bpm / 60.0 / (bars * quartersPerBar);
+    return now;
+}
+
+rk::Vec3 SourceProcessor::shownPosition() const {
+    return rk::toCartesian({shownAz_.load(), shownEl_.load(), shownDist_.load()});
+}
+
+bool SourceProcessor::moving() const { return std::lround(motion_->load()) != 0; }
 
 void SourceProcessor::declickTransportStop(juce::AudioBuffer<float>& buffer, int numIn, int n) noexcept {
     // When the DAW stops, the track's audio ends from one sample to the next. Played in the

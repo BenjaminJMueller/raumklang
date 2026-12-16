@@ -876,3 +876,70 @@ TEST_CASE("bridge: the azimuth guard follows real movement and does not stick") 
     CHECK(first.process(123.0f, block) == doctest::Approx(123.0f));
     CHECK(first.process(-50.0f, 0.0f) == doctest::Approx(-50.0f));
 }
+
+TEST_CASE("bridge: movement templates are periodic, bounded and leave the rest alone") {
+    using namespace rk::bridge;
+    TrackParams base;
+    base.azimuthDeg = 30.0f;
+    base.elevationDeg = 10.0f;
+    base.distance = 4.0f;
+    base.gainDb = -3.0f;
+    for (int k = 1; k < static_cast<int>(TrackMotion::Count); ++k) {
+        const auto kind = static_cast<TrackMotion>(k);
+        for (bool reverse : {false, true}) {
+            float maxMove = 0.0f;
+            for (int i = 0; i <= 2000; ++i) {
+                const double cycles = 0.0037 * i;
+                TrackParams p = base;
+                applyTrackMotion(p, kind, cycles, 1.0f, reverse);
+                CHECK(p.azimuthDeg >= -180.0f);
+                CHECK(p.azimuthDeg <= 180.0f);
+                CHECK(p.elevationDeg >= -90.0f);
+                CHECK(p.elevationDeg <= 90.0f);
+                CHECK(p.distance > 0.5f);  // never onto the listener
+                CHECK(p.distance < 6.0f);
+                CHECK(p.gainDb == base.gainDb);
+                const rk::Vec3 a = rk::toCartesian({p.azimuthDeg, p.elevationDeg, p.distance});
+                const rk::Vec3 b = rk::toCartesian({base.azimuthDeg, base.elevationDeg, base.distance});
+                maxMove = std::max(maxMove, rk::length(a - b));
+                if (kind != TrackMotion::Wander) { // the same place after every full round, also far into a song
+                    TrackParams q = base;
+                    applyTrackMotion(q, kind, cycles + 5000.0, 1.0f, reverse);
+                    const rk::Vec3 c = rk::toCartesian({q.azimuthDeg, q.elevationDeg, q.distance});
+                    CHECK(rk::length(a - c) < 0.02f);
+                }
+            }
+            CHECK(maxMove > 1.0f); // it does move
+            // Every template starts at the set position.
+            TrackParams start = base;
+            applyTrackMotion(start, kind, 0.0, 1.0f, reverse);
+            CHECK(start.azimuthDeg == doctest::Approx(base.azimuthDeg).epsilon(0.001));
+            CHECK(start.elevationDeg == doctest::Approx(base.elevationDeg).epsilon(0.001));
+            CHECK(start.distance == doctest::Approx(base.distance).epsilon(0.001));
+        }
+    }
+    // Off, unknown kinds and broken numbers change nothing.
+    for (int k : {0, -3, 99}) {
+        TrackParams p = base;
+        applyTrackMotion(p, static_cast<TrackMotion>(k), 0.4, 1.0f, false);
+        CHECK(p.azimuthDeg == base.azimuthDeg);
+        CHECK(p.distance == base.distance);
+    }
+    TrackParams nan = base;
+    applyTrackMotion(nan, TrackMotion::Circle, std::nan(""), 1.0f, false);
+    CHECK(nan.azimuthDeg == base.azimuthDeg);
+    // The circle goes left first (positive azimuth), reversed it goes right, and a quarter round is 90 degrees.
+    TrackParams left = base, right = base;
+    applyTrackMotion(left, TrackMotion::Circle, 0.25, 1.0f, false);
+    applyTrackMotion(right, TrackMotion::Circle, 0.25, 1.0f, true);
+    CHECK(left.azimuthDeg == doctest::Approx(120.0f));
+    CHECK(right.azimuthDeg == doctest::Approx(-60.0f));
+    // Size 0 keeps pendulum, eight and up-down at the set position.
+    for (auto kind : {TrackMotion::Pendulum, TrackMotion::Figure8, TrackMotion::UpDown}) {
+        TrackParams p = base;
+        applyTrackMotion(p, kind, 0.3, 0.0f, false);
+        CHECK(p.azimuthDeg == doctest::Approx(base.azimuthDeg));
+        CHECK(p.elevationDeg == doctest::Approx(base.elevationDeg));
+        CHECK(p.distance == doctest::Approx(base.distance));
+    }
+}
