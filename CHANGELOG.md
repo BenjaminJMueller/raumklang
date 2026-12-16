@@ -2,6 +2,7 @@
 
 ## Unveröffentlicht
 
+- Automation über die Rückseite ohne Sprung: Der Azimut endet bei -180° und +180°, beide Werte sind hinten. Führt eine Automation dort über die Naht, verbindet die DAW die beiden Enden mit einer steilen Linie, und die Quelle raste für diesen Moment einmal quer durch die Front, hörbar und in der Ansicht sichtbar. Das Plugin hält jetzt die Position, solange der Azimut schneller läuft als jede echte Bewegung (über 2000° pro Sekunde), und übernimmt den neuen Wert danach.
 - Update auf dem Mac repariert: Nach einem Update blieb die alte Version als „Raumklang.app.alt“ im Programme-Ordner liegen, weil macOS dem Aufräum-Skript das Löschen einer App verweigert. Das Dock öffnete danach weiter diese alte Version, und das nächste Update landete unter falschem Namen und startete nicht. Jetzt entfernt die App ihre alte Version selbst, installiert immer nach „Raumklang.app“ und räumt liegen gebliebene alte Versionen beim Start weg.
 - Update-Protokoll ausführlicher: Es nennt, von wo die App läuft, wohin die neue Version kommt und ob Aufräumen und Neustart gelungen sind.
 - Update-Suche bei jedem Start: Die App fragt jetzt bei jedem Start nach einer neuen Version, bisher höchstens alle 20 Stunden. Ein Update, das am selben Tag erscheint, wird so beim nächsten Start angeboten.
