@@ -2,6 +2,7 @@
 
 ## Unveröffentlicht
 
+- Bewegungsvorlagen im Plugin: „Raumklang Quelle“ hat einen Abschnitt Bewegung mit den Vorlagen Kreis, Wirbel, Acht, Pendel, Auf und ab und Zufall. Die Quelle bewegt sich damit selbst um ihre eingestellte Position, synchron zum Songtempo. Einstellbar sind die Dauer einer Runde (1/4 bis 32 Takte), die Weite und die Richtung. Automation ist dafür nicht nötig, und ein Bounce läuft genau wie die Wiedergabe, weil die Position allein von der Songposition abhängt. Alle vier Einstellungen lassen sich automatisieren.
 - Aufnahme in der App: Der rote Knopf oben rechts nimmt die Lautsprechersignale auf, nach Kompressor und Limiter, als WAV mit 32 Bit Gleitkomma. Wahlweise entsteht eine Mehrkanal-Datei oder eine Monodatei je Lautsprecher, bei Kopfhörer-Ausgabe eine Stereodatei mit dem binauralen Signal. Format und Ordner stehen unter Ausgabe, Aufnahme. Das Return-Plugin ist dafür nicht mehr nötig.
 - CI robuster: Ein nicht erreichbares Paketverzeichnis eines Drittanbieters bricht den Linux-Build nicht mehr ab. Daran war das Release nach der Korrektur der Azimut-Automation gescheitert.
 - Hilfe mit Bildern: Jedes der acht Themen beginnt mit einer Grafik (Schritte, Lautsprecher-Layout mit Azimut und Trennfrequenz, Einmessen, Quellen mit Bewegung, Aufbau des Halls, Signalweg der Ausgabe, Szenenwechsel, Weg zwischen DAW und App). Die Abschnitte stehen in Karten. Die Grafiken folgen dem dunklen und hellen Theme.

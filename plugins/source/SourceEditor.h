@@ -30,6 +30,10 @@ private:
     juce::Colour ownColour() const;
     rkui::ParamSlider& addSlider(const char* id, const juce::String& label, const juce::String& unit, int decimals,
                                  double origin, const juce::String& tip);
+    /// A choice row bound to a choice or bool parameter. `rebuilds`: the page depends on it.
+    void addChoice(const char* id, const juce::String& label, const juce::StringArray& items, bool rebuilds);
+    struct Choice { rkui::ChoiceRow* row; juce::RangedAudioParameter* param; bool rebuilds; };
+    std::vector<Choice> choices_;
 
     SourceProcessor& proc_;
     rkui::LookAndFeel lnf_;

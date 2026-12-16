@@ -66,6 +66,17 @@ struct TrackParams {
     TrackParams sanitized() const noexcept;
 };
 
+/// Movement templates of a track: the source moves by itself around its set position, so
+/// nobody has to draw the automation. The position is a pure function of the song position,
+/// which makes a bounce come out exactly like the playback.
+enum class TrackMotion { Off = 0, Circle, Vortex, Figure8, Pendulum, UpDown, Wander, Count };
+
+/// Moves the position in `p` along a template. `cycles` counts the rounds played so far
+/// (song position divided by the length of one round), `size` scales how far the source
+/// leaves its set position (1 = as designed, 0 = stays), `reverse` runs the other way round.
+/// Realtime safe.
+void applyTrackMotion(TrackParams& p, TrackMotion kind, double cycles, float size, bool reverse) noexcept;
+
 /// Keeps an automated azimuth from racing through the opposite side of the room.
 ///
 /// The azimuth parameter ends at -180° and +180°, which are the same direction (rear). A
