@@ -824,3 +824,55 @@ TEST_CASE("return: when the app stops writing, the plugin goes silent and never 
     }
     CHECK(loud <= 4); // the frames still in flight, faded out
 }
+
+TEST_CASE("bridge: azimuth automation across the rear does not sweep through the front") {
+    using rk::bridge::AzimuthGuard;
+    const float block = 512.0f / 48000.0f;
+    // Slow movement to the rear, then the DAW connects +180 and -180 with a line of 30 ms,
+    // then the movement goes on at the other end.
+    AzimuthGuard g;
+    float out = 0.0f, nearestToFront = 180.0f;
+    for (int i = 0; i < 200; ++i) out = g.process(100.0f + 0.4f * static_cast<float>(i), block); // 100° to 179.6°
+    CHECK(out == doctest::Approx(179.6f));
+    for (int i = 1; i <= 3; ++i) { // the seam: three blocks through the whole range
+        out = g.process(179.6f - 119.8f * static_cast<float>(i), block);
+        nearestToFront = std::min(nearestToFront, std::fabs(out));
+    }
+    for (int i = 0; i < 50; ++i) {
+        out = g.process(-179.8f + 0.4f * static_cast<float>(i), block);
+        nearestToFront = std::min(nearestToFront, std::fabs(out));
+    }
+    CHECK(nearestToFront > 150.0f); // never left the rear
+    CHECK(out == doctest::Approx(-179.8f + 0.4f * 49.0f));
+}
+
+TEST_CASE("bridge: the azimuth guard follows real movement and does not stick") {
+    using rk::bridge::AzimuthGuard;
+    const float block = 256.0f / 48000.0f;
+    AzimuthGuard g;
+    // One turn per second through the front: followed without delay.
+    for (int i = 0; i < 180; ++i) {
+        const float in = -170.0f + 360.0f * block * static_cast<float>(i);
+        CHECK(g.process(in, block) == doctest::Approx(in));
+    }
+    // A hard cut from left to right arrives one block later, with nothing in between.
+    AzimuthGuard cut;
+    cut.process(90.0f, block);
+    CHECK(cut.process(-90.0f, block) == doctest::Approx(90.0f));
+    CHECK(cut.process(-90.0f, block) == doctest::Approx(-90.0f));
+    // A parameter that keeps racing is followed again after the longest hold.
+    AzimuthGuard race;
+    float in = 0.0f, out = 0.0f;
+    bool followed = false;
+    race.process(in, block);
+    for (int i = 0; i < 200; ++i) {
+        in = (i % 2) ? 170.0f : -170.0f;
+        out = race.process(in, block);
+        followed = followed || out == in;
+    }
+    CHECK(followed);
+    // The first block and a block without length take the value as it is.
+    AzimuthGuard first;
+    CHECK(first.process(123.0f, block) == doctest::Approx(123.0f));
+    CHECK(first.process(-50.0f, 0.0f) == doctest::Approx(-50.0f));
+}

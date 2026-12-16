@@ -66,6 +66,46 @@ struct TrackParams {
     TrackParams sanitized() const noexcept;
 };
 
+/// Keeps an automated azimuth from racing through the opposite side of the room.
+///
+/// The azimuth parameter ends at -180° and +180°, which are the same direction (rear). A
+/// movement across the rear is automation that goes to one end and continues from the other.
+/// A DAW connects the two ends with a steep line, and for the length of that line the source
+/// would sweep through the front: an audible and visible jump. The guard holds the last
+/// position while the parameter moves faster than any real movement (two full ranges per
+/// second) and takes the new value once it has settled. A hard cut drawn as a steep line
+/// arrives the same way, without the sweep in between. Realtime safe, one per track.
+class AzimuthGuard {
+public:
+    static constexpr float kMaxDegPerSec = 2000.0f;
+    /// Longest hold: a parameter that keeps racing for longer is followed again.
+    static constexpr float kMaxHoldSec = 0.25f;
+
+    void reset() noexcept { started_ = false; }
+    /// `azimuthDeg` is the parameter of this block, `seconds` the length of the block.
+    float process(float azimuthDeg, float seconds) noexcept {
+        if (!(seconds > 0.0f) || !started_) {
+            started_ = true;
+            in_ = out_ = azimuthDeg;
+            held_ = 0.0f;
+            return out_;
+        }
+        const float speed = (azimuthDeg > in_ ? azimuthDeg - in_ : in_ - azimuthDeg) / seconds;
+        in_ = azimuthDeg;
+        if (speed > kMaxDegPerSec && held_ < kMaxHoldSec) {
+            held_ += seconds;
+            return out_;
+        }
+        held_ = 0.0f;
+        out_ = azimuthDeg;
+        return out_;
+    }
+
+private:
+    bool started_ = false;
+    float in_ = 0.0f, out_ = 0.0f, held_ = 0.0f;
+};
+
 /// Sets engine sources `first` and `first + 1` (stereo) from a track. Realtime safe.
 /// `inputBase` is the engine input of the track's first channel.
 void applyTrack(Engine& engine, int first, int inputBase, int channels, const TrackParams& p, bool active) noexcept;

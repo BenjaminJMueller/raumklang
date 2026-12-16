@@ -364,7 +364,7 @@ void Updater::showResultOfLastUpdate(juce::Component* parent) {
             for (const auto& entry : juce::RangedDirectoryIterator(running.getParentDirectory(), false, running.getFileName() + ".alt*", juce::File::findDirectories)) {
                 const juce::File leftover = entry.getFile();
                 const bool gone = leftover.deleteRecursively();
-                log(juce::String(gone ? "Alte Version entfernt: " : "Alte Version ließ sich nicht entfernen: ") + leftover.getFullPathName());
+                log(juce::String(gone ? "Alte Version entfernt: " : juce::String::fromUTF8("Alte Version ließ sich nicht entfernen: ")) + leftover.getFullPathName());
             }
     }
 #endif
@@ -569,7 +569,7 @@ void Updater::download() {
             fail(tr("Das Update ließ sich nicht starten."));
             return;
         }
-        log("Setup wird nach dem Beenden ausgeführt: " + target.getFullPathName());
+        log(juce::String::fromUTF8("Setup wird nach dem Beenden ausgeführt: ") + target.getFullPathName());
         juce::MessageManager::callAsync([this] {
             if (sheet_ != nullptr) {
                 sheet_->set(UpdateSheet::Kind::Progress, tr("Raumklang startet neu"),
@@ -655,23 +655,23 @@ void Updater::download() {
         });
     };
     if (running.getFullPathName().startsWith("/Volumes/")) {
-        manualCopy("App läuft aus einem Disk-Image: " + running.getFullPathName());
+        manualCopy(juce::String::fromUTF8("App läuft aus einem Disk-Image: ") + running.getFullPathName());
         return;
     }
     if (running.getFullPathName().contains("/AppTranslocation/")) {
         // Started from Downloads or a similar place, macOS runs a temporary read-only copy:
         // replacing that copy would leave the real app untouched.
-        manualCopy("App läuft aus einer temporären Kopie von macOS (App Translocation): " + running.getFullPathName());
+        manualCopy(juce::String::fromUTF8("App läuft aus einer temporären Kopie von macOS (App Translocation): ") + running.getFullPathName());
         return;
     }
-    log("Läuft aus " + running.getFullPathName() + ", neue Version kommt nach " + app.getFullPathName());
+    log(juce::String::fromUTF8("Läuft aus ") + running.getFullPathName() + ", neue Version kommt nach " + app.getFullPathName());
     juce::File alt; // the bundle this process runs from, once it is out of the way
     if (running == app) {
         alt = app.getParentDirectory().getChildFile(app.getFileName() + ".alt");
         alt.deleteRecursively();
         if (alt.exists()) alt = app.getParentDirectory().getChildFile(app.getFileName() + ".alt-" + juce::String(juce::Time::currentTimeMillis()));
         if (!app.moveFileTo(alt)) {
-            manualCopy("Alte App ließ sich nicht umbenennen: " + app.getFullPathName());
+            manualCopy(juce::String::fromUTF8("Alte App ließ sich nicht umbenennen: ") + app.getFullPathName());
             return;
         }
     } else {
@@ -679,7 +679,7 @@ void Updater::download() {
         alt = running;
         app.deleteRecursively();
         if (app.exists()) {
-            manualCopy("Vorhandene App ließ sich nicht ersetzen: " + app.getFullPathName());
+            manualCopy(juce::String::fromUTF8("Vorhandene App ließ sich nicht ersetzen: ") + app.getFullPathName());
             return;
         }
     }
@@ -728,7 +728,7 @@ void Updater::download() {
                                                            script.getFullPathName(), app.getFullPathName(), folder.getFullPathName(), pid,
                                                            tmp_.getFullPathName(), logFile().getFullPathName(), alt.getFullPathName()}) &&
                           launcher.waitForProcessToFinish(5000);
-    if (!launched) log("Neustart-Skript ließ sich nicht starten, die neue Version startet beim nächsten Öffnen");
+    if (!launched) log(juce::String::fromUTF8("Neustart-Skript ließ sich nicht starten, die neue Version startet beim nächsten Öffnen"));
     const bool started = true;
 #elif JUCE_WINDOWS
     // After quitting: replace the exe, install the VST3 plugins (asks for administrator rights), start again.
@@ -777,7 +777,7 @@ void Updater::download() {
             // time, the old version. The running process keeps its open files until it ends.
             if (oldBundle_ != juce::File() && oldBundle_.exists()) {
                 const bool gone = oldBundle_.deleteRecursively();
-                log(juce::String(gone ? "Alte Version entfernt: " : "Alte Version bleibt für das Skript: ") + oldBundle_.getFullPathName());
+                log(juce::String(gone ? "Alte Version entfernt: " : juce::String::fromUTF8("Alte Version bleibt für das Skript: ")) + oldBundle_.getFullPathName());
             }
 #endif
             if (auto* a = juce::JUCEApplication::getInstance()) a->systemRequestedQuit();
