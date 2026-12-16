@@ -263,6 +263,8 @@ const std::map<std::string, const char*>& english() {
         {"Wie der Schall aus jeder Richtung an die Ohren gelangt.\n\nKopfmodell: Strukturmodell nach Brown und Duda, ohne Messdaten.\n\nKunstkopf KU 100: Neumann KU 100, gemessen an der TH Köln (Bernschütz 2013), 2702 Richtungen.\n\nKunstkopf KEMAR: gemessen am MIT Media Lab (Gardner und Martin 1994), 710 Richtungen.\n\nEigene SOFA-Datei: HRTFs nach AES69, etwa die des eigenen Kopfes.\n\nGemessene HRTFs verzögern den Kopfhörer um 64 Samples.",
          "How sound from each direction reaches the ears.\n\nHead model: structural model after Brown and Duda, no measured data.\n\nKU 100 dummy head: Neumann KU 100, measured at TH Köln (Bernschütz 2013), 2702 directions.\n\nKEMAR dummy head: measured at the MIT Media Lab (Gardner and Martin 1994), 710 directions.\n\nYour own SOFA file: HRTFs according to AES69, for example those of your own head.\n\nMeasured HRTFs delay the headphones by 64 samples."},
         {"Kopfmodell", "Head model"},
+        {"Panning", "Panning"},
+        {"Lautsprechersignale", "Speaker signals"},
         {"Kein ASIO-Treiber gefunden", "No ASIO driver found"},
         {"Raumklang wurde beim letzten Start beendet, während der ASIO-Treiber geöffnet wurde:", "Raumklang ended at the last start while this ASIO driver was being opened:"},
         {"Der Treiber wird nicht von selbst wieder geöffnet. Details stehen in Audio.log im Datenordner der App.", "The driver is not opened again by itself. Details are in Audio.log in the app's data folder."},

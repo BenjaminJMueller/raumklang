@@ -19,6 +19,8 @@ struct HelpTopic { juce::String title, body; };
 
 /// The topics of the built-in help, in the current language.
 std::vector<HelpTopic> helpTopics();
+/// Draws the picture of a topic (index into helpTopics()) into the given area.
+void paintHelpPicture(juce::Graphics& g, juce::Rectangle<float> area, int topic);
 
 /// The built-in help: topics on the left, the text of the chosen topic on the right.
 class HelpOverlay : public juce::Component {
@@ -48,7 +50,7 @@ public:
     }
 
     juce::Rectangle<int> card() const {
-        return getLocalBounds().withSizeKeepingCentre(juce::jmin(900, getWidth() - 48), juce::jmin(640, getHeight() - 48));
+        return getLocalBounds().withSizeKeepingCentre(juce::jmin(960, getWidth() - 48), juce::jmin(700, getHeight() - 48));
     }
 
     void paint(juce::Graphics& g) override {
@@ -116,10 +118,75 @@ public:
 private:
     static constexpr int kPad = 20, kSide = 190, kGap = 24, kHeader = 44, kRow = 34;
 
-    /// Draws the laid-out text of the chosen topic inside the scrolling view.
+    /// The chosen topic inside the scrolling view: title, picture, lead text, one card per section.
     struct TextPane : juce::Component {
-        juce::TextLayout layout;
-        void paint(juce::Graphics& g) override { layout.draw(g, getLocalBounds().toFloat().withTrimmedRight(14.0f)); }
+        struct Section { juce::String heading; juce::TextLayout text; float height = 0.0f; };
+        static constexpr float kPicture = 190.0f, kCardPad = 14.0f, kCardGap = 10.0f, kRight = 14.0f;
+        int topic = 0;
+        juce::String title;
+        juce::TextLayout lead;
+        std::vector<Section> sections;
+
+        /// Lays the topic out for the given width and returns the height it needs.
+        int layout(const HelpTopic& t, int index, int width) {
+            const auto& p = rkui::palette();
+            topic = index;
+            title = t.title;
+            sections.clear();
+            const float w = static_cast<float>(width) - kRight;
+            juce::AttributedString leadText;
+            leadText.setLineSpacing(4.0f);
+            juce::StringArray lines;
+            lines.addLines(t.body);
+            for (const auto& line : lines) {
+                if (line.startsWith("# ")) {
+                    sections.push_back({line.substring(2), {}, 0.0f});
+                } else if (line.isNotEmpty()) {
+                    if (sections.empty()) {
+                        leadText.append(line + "\n", rkui::uiFont(15.0f), p.text);
+                    } else {
+                        juce::AttributedString a;
+                        a.setLineSpacing(4.0f);
+                        a.append(line, rkui::uiFont(14.0f), p.text2);
+                        auto& sec = sections.back();
+                        sec.text.createLayout(a, w - 2.0f * kCardPad);
+                        sec.height = kCardPad + 22.0f + sec.text.getHeight() + kCardPad;
+                    }
+                }
+            }
+            lead.createLayout(leadText, w);
+            float h = 36.0f + kPicture + 16.0f;
+            if (lead.getNumLines() > 0) h += lead.getHeight() + 14.0f;
+            for (const auto& sec : sections) h += sec.height + kCardGap;
+            return static_cast<int>(std::ceil(h)) + 8;
+        }
+
+        void paint(juce::Graphics& g) override {
+            const auto& p = rkui::palette();
+            auto r = getLocalBounds().toFloat().withTrimmedRight(kRight);
+            g.setColour(p.text);
+            g.setFont(rkui::uiFont(22.0f, true));
+            g.drawText(title, r.removeFromTop(36.0f), juce::Justification::topLeft);
+            paintHelpPicture(g, r.removeFromTop(kPicture), topic);
+            r.removeFromTop(16.0f);
+            if (lead.getNumLines() > 0) {
+                lead.draw(g, r.removeFromTop(lead.getHeight()));
+                r.removeFromTop(14.0f);
+            }
+            for (const auto& sec : sections) {
+                auto card = r.removeFromTop(sec.height);
+                r.removeFromTop(kCardGap);
+                g.setColour(p.group);
+                g.fillRoundedRectangle(card, 10.0f);
+                g.setColour(p.line);
+                g.drawRoundedRectangle(card.reduced(0.5f), 10.0f, 1.0f);
+                card = card.reduced(kCardPad);
+                g.setColour(p.text);
+                g.setFont(rkui::uiFont(15.0f, true));
+                g.drawText(sec.heading, card.removeFromTop(22.0f), juce::Justification::topLeft);
+                sec.text.draw(g, card);
+            }
+        }
     };
 
     juce::Rectangle<int> sideArea() const { return card().reduced(kPad).removeFromLeft(kSide); }
@@ -136,24 +203,8 @@ private:
 
     void layoutText() {
         if (topics_.empty() || view_.getWidth() <= 0) return;
-        const auto& p = rkui::palette();
-        const auto& t = topics_[static_cast<size_t>(topic_)];
-        juce::AttributedString a;
-        a.setLineSpacing(4.0f);
-        a.append(t.title + "\n", rkui::uiFont(22.0f, true), p.text);
-        a.append("\n", rkui::uiFont(6.0f), p.text); // a little air below the title
-        juce::StringArray lines;
-        lines.addLines(t.body);
-        for (const auto& line : lines) {
-            if (line.startsWith("# ")) {
-                a.append("\n" + line.substring(2) + "\n", rkui::uiFont(15.0f, true), p.text);
-            } else if (line.isNotEmpty()) {
-                a.append(line + "\n", rkui::uiFont(14.0f), p.text2);
-            }
-        }
-        const float width = static_cast<float>(view_.getWidth() - 14);
-        text_.layout.createLayout(a, width);
-        text_.setSize(view_.getWidth(), static_cast<int>(std::ceil(text_.layout.getHeight())) + 12);
+        const int h = text_.layout(topics_[static_cast<size_t>(topic_)], topic_, view_.getWidth());
+        text_.setSize(view_.getWidth(), h);
         text_.repaint();
     }
 
