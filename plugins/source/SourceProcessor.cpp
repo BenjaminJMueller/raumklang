@@ -119,6 +119,7 @@ bool SourceProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
 void SourceProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     outputChannels_.store(getTotalNumOutputChannels());
     engine.prepare(sampleRate, juce::jlimit(16, 8192, samplesPerBlock));
+    azGuard_.reset();
 }
 
 void SourceProcessor::reloadSetup(bool force) {
@@ -251,13 +252,17 @@ void SourceProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     for (int ch = 0; ch < numIn; ++ch) peak = std::max(peak, buffer.getMagnitude(ch, 0, n));
     if (std::isfinite(peak) && peak > inputPeak_.load(std::memory_order_relaxed)) inputPeak_.store(peak, std::memory_order_relaxed);
 
+    // Automation across the rear jumps between +180° and -180°; see AzimuthGuard.
+    const double rate = getSampleRate();
+    const float azimuth = azGuard_.process(az_->load(), rate > 0.0 ? (float)((double)n / rate) : 0.0f);
+
     // Send to the app: the app spatialises and plays the track, the DAW track stays silent.
     const auto route = static_cast<Route>(juce::jlimit(0, 2, (int)std::lround(route_->load())));
     const bool toApp = route == Route::App || (route == Route::Automatic && appUsable_.load(std::memory_order_relaxed));
     if (toApp && sender_.slot() >= 0) {
         declickTransportStop(buffer, numIn, n);
         rk::bridge::TrackParams tp;
-        tp.azimuthDeg = az_->load();
+        tp.azimuthDeg = azimuth;
         tp.elevationDeg = el_->load();
         tp.distance = dist_->load();
         tp.spread = spread_->load() * 0.01f;
@@ -281,7 +286,7 @@ void SourceProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 
     // Render in the DAW: one output channel per speaker.
     rk::bridge::TrackParams tp;
-    tp.azimuthDeg = az_->load();
+    tp.azimuthDeg = azimuth;
     tp.elevationDeg = el_->load();
     tp.distance = dist_->load();
     tp.spread = spread_->load() * 0.01f;

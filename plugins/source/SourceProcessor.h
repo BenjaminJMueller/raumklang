@@ -89,6 +89,7 @@ private:
     void endAppGestures(double now, bool all);
     void declickTransportStop(juce::AudioBuffer<float>& buffer, int numIn, int n) noexcept;
     bool wasPlaying_ = false;             // audio thread
+    rk::bridge::AzimuthGuard azGuard_;    // audio thread: no sweep through the front at the ±180° seam
     std::array<float, 2> lastIn_{};       // audio thread: last input sample per channel
     void reloadSetup(bool force);
     void applyEngineConfig();
