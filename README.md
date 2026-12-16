@@ -98,6 +98,8 @@ Die Stumm- und Solo-Tasten der DAW selbst erreichen ein Plugin nicht, weder als 
 
 In Logic Pro gibt es noch einen zweiten Weg: Unter *Einstellungen → Audio → Allgemein* lässt sich die Option für Stumm und Solo der Spuren auf *CPU-sparend (langsame Reaktion)* stellen. Dann spielt Logic stummgeschaltete Spuren gar nicht erst ab, und die App bekommt von ihnen kein Signal. In der Standardeinstellung schaltet Logic Audiospuren erst hinter den Plugins stumm. Spuren mit Software-Instrumenten wirken trotzdem stumm, weil dort schon das Instrument keine Noten mehr bekommt.
 
+Aufnehmen geht auch direkt in der App: Der rote Knopf oben rechts schreibt die Lautsprechersignale als WAV (32 Bit Gleitkomma), als eine Mehrkanal-Datei oder als eine Monodatei je Lautsprecher. Format und Ordner stehen unter *Ausgabe*, *Aufnahme*.
+
 *Raumklang Return* (der Rückweg) holt die Lautsprechersignale der App zurück in die DAW, zum Aufnehmen und für Bounces in Echtzeit. In Logic etwa auf einem Aux in 7.1.4 für zwölf Lautsprecher; bei mehr Lautsprechern übernehmen weitere Spuren den Rest.
 
 DAW und App müssen mit derselben Abtastrate laufen. Die Plugins sagen es, wenn nicht.

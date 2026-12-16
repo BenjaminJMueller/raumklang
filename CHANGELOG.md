@@ -2,6 +2,7 @@
 
 ## Unveröffentlicht
 
+- Aufnahme in der App: Der rote Knopf oben rechts nimmt die Lautsprechersignale auf, nach Kompressor und Limiter, als WAV mit 32 Bit Gleitkomma. Wahlweise entsteht eine Mehrkanal-Datei oder eine Monodatei je Lautsprecher, bei Kopfhörer-Ausgabe eine Stereodatei mit dem binauralen Signal. Format und Ordner stehen unter Ausgabe, Aufnahme. Das Return-Plugin ist dafür nicht mehr nötig.
 - ASIO unter Windows wird einmal und gezielt geöffnet: Beim Wechsel auf den Treiber „ASIO“ öffnete die App erst einen beliebigen Treiber (ASIO4ALL, falls installiert, sonst den ersten der Liste) und gleich darauf erneut. Jetzt öffnet sie einen Treiber einmal, und zwar den eines echten Interfaces vor einem Wrapper.
 - Absturz mit ASIO4ALL behoben: Ein geöffneter ASIO-Treiber wird nicht mehr geschlossen und neu geöffnet, wenn er anfangs kein Audio liefert. ASIO4ALL beendete die App in diesem Fall mit einer Zugriffsverletzung in asio4all64.dll.
 - Schutz vor fehlerhaften ASIO-Treibern: Beendet ein Treiber die App beim Öffnen, merkt sie sich das, öffnet ihn beim nächsten Start nicht von selbst wieder und nennt ihn unter Ausgabe.

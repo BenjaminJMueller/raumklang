@@ -84,9 +84,12 @@ target_compile_definitions(rk_juce_defaults INTERFACE
 # Headless tests for the scene file format (fuzzed JSON, round trips).
 if(RK_BUILD_TESTS)
     juce_add_console_app(rk_shared_tests PRODUCT_NAME "Raumklang Shared Tests")
-    target_sources(rk_shared_tests PRIVATE tests/SharedTests.cpp)
+    # The app's recorder is tested here too: it only needs juce_audio_formats.
+    target_sources(rk_shared_tests PRIVATE tests/SharedTests.cpp ${CMAKE_SOURCE_DIR}/app/Recorder.cpp)
+    target_include_directories(rk_shared_tests PRIVATE ${CMAKE_SOURCE_DIR}/app)
     target_link_libraries(rk_shared_tests PRIVATE rk_shared rk_juce_defaults
         juce::juce_core juce::juce_data_structures juce::juce_events juce::juce_graphics juce::juce_gui_basics juce::juce_gui_extra
+        juce::juce_audio_formats
         juce::juce_recommended_config_flags)
     target_compile_definitions(rk_shared_tests PRIVATE JUCE_UNIT_TESTS=1
         RK_TEST_SOFA="${mysofa_SOURCE_DIR}/share/MIT_KEMAR_normal_pinna.sofa"

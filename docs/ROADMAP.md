@@ -20,7 +20,7 @@ Die DAW soll ihren Ton ohne virtuelle Audiogeräte oder Audio-Server an die App 
 ## Phase 3: Mehr Funktionen (0.3)
 
 - OSC-Fernsteuerung (Positionen, Pegel, Breite), kompatibel zu ADM-OSC
-- Aufnahme der Lautsprecherausgänge als Mehrkanal-WAV, auch als Stereo- oder Kopfhörer-Mischung
+- Stereo-Mischung als zusätzliche Aufnahme neben den Lautsprechersignalen (die Aufnahme der Lautsprecherausgänge als Mehrkanal-WAV oder Monodateien und des Kopfhörersignals ist umgesetzt)
 - Breite getrennt nach horizontal und vertikal
 - Direktausgänge: eine Quelle unverändert auf einen bestimmten Lautsprecher
 - Verfahren je Quelle wählbar (z. B. ein Teil der Quellen über DBAP, der Rest über VBAP)

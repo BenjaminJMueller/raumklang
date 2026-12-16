@@ -1,5 +1,7 @@
 // Tests for the document model: round trips and robustness against broken files.
 #include <juce_gui_extra/juce_gui_extra.h>
+#include <Recorder.h>
+#include <juce_audio_formats/juce_audio_formats.h>
 #include <rk_ui/Scene.h>
 #include <rk_ui/Sofa.h>
 #include <rk_ui/Pages.h>
@@ -592,8 +594,111 @@ void motions() {
     }
 }
 
+// The recorder: every sample pushed from an "audio thread" must be in the files, in order.
+static void recorder() {
+    const juce::File dir = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("rk-recorder-test-" + juce::String(juce::Random::getSystemRandom().nextInt(1000000)));
+    juce::WavAudioFormat wav;
+    auto readAll = [&](const juce::File& f, juce::AudioBuffer<float>& into, double& rate) {
+        std::unique_ptr<juce::AudioFormatReader> r(wav.createReaderFor(f.createInputStream().release(), true));
+        if (r == nullptr) return false;
+        rate = r->sampleRate;
+        into.setSize((int)r->numChannels, (int)r->lengthInSamples);
+        return r->read(&into, 0, (int)r->lengthInSamples, 0, true, true);
+    };
+    // Sample i of channel c is c + i / 100000: every position is recognisable.
+    auto feed = [](rkapp::Recorder& rec, int channels, int total) {
+        juce::Random rnd(7);
+        std::vector<std::vector<float>> block((size_t)channels);
+        std::vector<const float*> ptrs((size_t)channels);
+        int done = 0;
+        while (done < total) {
+            const int n = juce::jmin(total - done, 1 + rnd.nextInt(1500));
+            for (int c = 0; c < channels; ++c) {
+                block[(size_t)c].resize((size_t)n);
+                for (int i = 0; i < n; ++i) block[(size_t)c][(size_t)i] = (float)c + (float)(done + i) / 100000.0f;
+                ptrs[(size_t)c] = block[(size_t)c].data();
+            }
+            rec.push(ptrs.data(), channels, n);
+            done += n;
+            if (rnd.nextInt(8) == 0) juce::Thread::sleep(2); // like callbacks: the writer keeps up
+        }
+    };
+    {
+        // One file with twelve channels, beyond what fits in memory-free "2 or 6 channels" paths.
+        rkapp::Recorder rec;
+        EXPECT(rec.start(dir, "mehrkanal", 12, 48000.0, false, {}).isEmpty());
+        EXPECT(rec.isRecording());
+        feed(rec, 12, 60000);
+        const auto res = rec.stop();
+        EXPECT(!rec.isRecording());
+        EXPECT(res.error.isEmpty());
+        EXPECT(res.droppedSamples == 0);
+        EXPECT(res.files.size() == 1);
+        EXPECT(std::abs(res.seconds - 1.25) < 1.0e-9);
+        juce::AudioBuffer<float> got;
+        double rate = 0.0;
+        EXPECT(res.files.size() == 1 && readAll(res.files[0], got, rate));
+        EXPECT(rate == 48000.0);
+        EXPECT(got.getNumChannels() == 12);
+        EXPECT(got.getNumSamples() == 60000);
+        bool same = got.getNumChannels() == 12 && got.getNumSamples() == 60000;
+        for (int c = 0; same && c < 12; ++c)
+            for (int i = 0; same && i < 60000; i += 7) same = got.getSample(c, i) == (float)c + (float)i / 100000.0f;
+        EXPECT(same);
+    }
+    {
+        // One mono file per speaker, numbered and named, missing input channels as silence.
+        rkapp::Recorder rec;
+        EXPECT(rec.start(dir, "einzeln", 3, 44100.0, true, {"1", "Links hinten", "Sub/Woofer"}).isEmpty());
+        std::vector<float> a(5000, 0.25f);
+        const float* two[2] = {a.data(), nullptr};
+        rec.push(two, 2, 5000); // channel 2 is null, channel 3 not delivered at all
+        const auto res = rec.stop();
+        EXPECT(res.files.size() == 3);
+        if (res.files.size() == 3) {
+            EXPECT(res.files[0].getFileName() == "einzeln 01.wav");
+            EXPECT(res.files[1].getFileName() == "einzeln 02 Links hinten.wav");
+            EXPECT(res.files[2].getFileName().startsWith("einzeln 03 Sub"));
+            for (int f = 0; f < 3; ++f) {
+                juce::AudioBuffer<float> got;
+                double rate = 0.0;
+                EXPECT(readAll(res.files[f], got, rate));
+                EXPECT(got.getNumChannels() == 1 && got.getNumSamples() == 5000);
+                if (got.getNumChannels() == 1 && got.getNumSamples() == 5000) EXPECT(got.getSample(0, 4999) == (f == 0 ? 0.25f : 0.0f));
+            }
+        }
+    }
+    {
+        // More audio than the ring holds, with no time for the writer: blocks are dropped and
+        // counted, nothing blocks or overflows, and the file holds whole blocks only.
+        rkapp::Recorder rec;
+        EXPECT(rec.start(dir, "zu-schnell", 2, 48000.0, false, {}).isEmpty());
+        std::vector<float> a(48000, 0.5f);
+        const float* two[2] = {a.data(), a.data()};
+        for (int i = 0; i < 12; ++i) rec.push(two, 2, 48000); // twelve seconds at once
+        const auto res = rec.stop();
+        EXPECT(res.droppedSamples > 0);
+        EXPECT(res.droppedSamples % 48000 == 0);
+        EXPECT(std::abs(res.seconds * 48000.0 + (double)res.droppedSamples - 12.0 * 48000.0) < 0.5);
+    }
+    {
+        // A second take does not overwrite the first, and stopping twice is harmless.
+        rkapp::Recorder rec;
+        EXPECT(rec.start(dir, "mehrkanal", 2, 48000.0, false, {}).isEmpty());
+        const auto res = rec.stop();
+        EXPECT(res.files.size() == 1 && res.files[0].getFileName() != "mehrkanal.wav");
+        EXPECT(rec.stop().files.isEmpty());
+        std::vector<float> a(64, 0.0f);
+        const float* one[1] = {a.data()};
+        rec.push(one, 1, 64); // not recording: ignored
+        EXPECT(!rec.start(juce::File(), "x", 0, 48000.0, false, {}).isEmpty());
+    }
+    dir.deleteRecursively();
+}
+
 int main() {
     juce::ScopedJuceInitialiser_GUI init;
+    recorder();
     roundTrip();
     rejectsGarbage();
     clampsHostileValues();

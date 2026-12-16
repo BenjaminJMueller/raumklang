@@ -6,6 +6,7 @@
 #pragma once
 
 #include "AudioHost.h"
+#include "RecordButton.h"
 #include "Updater.h"
 #include "Calibration.h"
 
@@ -113,6 +114,9 @@ private:
     void startDemo();
     void runScreenshotTour(const juce::File& folder);
     void showAbout();
+    /// Starts or stops recording the speaker signals to WAV files.
+    void toggleRecording();
+    juce::File recordingFolder() const;
     void showHelp();
     void startEmpty();
     void openProject();
@@ -221,6 +225,7 @@ private:
     rkui::StatusCard* dawCard_ = nullptr;
     rkui::SpectrumAnalyzer analyzer_;
     juce::String statusText_;
+    RecordButton recordBtn_;
     juce::String dawStageKey_;   // positions of the DAW tracks last drawn
     juce::String deviceSummary_; // sample rate and latency, under the project name
     double deviceSummaryAt_ = 0.0;

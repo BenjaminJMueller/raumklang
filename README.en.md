@@ -98,6 +98,8 @@ The DAW's own mute and solo buttons do not reach a plugin, neither as AU nor as 
 
 Logic Pro offers a second way: under *Settings → Audio → General*, set *Track Mute/Solo* to *CPU-saving (slow response)*. Logic then does not play muted tracks at all, and the app receives no signal from them. With the default setting, Logic mutes audio tracks only after the plugins. Software instrument tracks still go silent, because the instrument itself no longer receives notes.
 
+Recording also works directly in the app: the red button at the top right writes the speaker signals as WAV (32 bit floating point), as one multichannel file or as one mono file per speaker. Format and folder are under *Output*, *Recording*.
+
 *Raumklang Return* brings the app's speaker signals back into the DAW, for recording and real-time bounces. In Logic for example on an aux in 7.1.4 for twelve speakers; with more speakers, further tracks take the rest.
 
 The DAW and the app must run at the same sample rate. The plugins say so if they don't.
