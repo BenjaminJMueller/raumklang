@@ -45,7 +45,16 @@ public:
     const juce::String getApplicationVersion() override { return JUCE_APPLICATION_VERSION_STRING; }
     bool moreThanOneInstanceAllowed() override { return false; }
 
-    void initialise(const juce::String&) override { window_ = std::make_unique<MainWindow>("Raumklang"); }
+    void initialise(const juce::String&) override {
+        // A crash leaves its call stack in Absturz.log, next to Audio.log and Update.log.
+        juce::SystemStats::setApplicationCrashHandler([](void*) {
+            const juce::File f = rkui::appDataFolder().getChildFile("Absturz.log");
+            if (f.getSize() > 200 * 1024) f.deleteFile();
+            f.appendText(juce::Time::getCurrentTime().toString(true, true) + "  Raumklang " + juce::String(JUCE_APPLICATION_VERSION_STRING) + "\n" +
+                         juce::SystemStats::getStackBacktrace() + "\n");
+        });
+        window_ = std::make_unique<MainWindow>("Raumklang");
+    }
 
     void shutdown() override { window_.reset(); }
     void resumed() override {

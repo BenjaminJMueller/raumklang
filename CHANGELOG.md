@@ -2,6 +2,10 @@
 
 ## Unveröffentlicht
 
+- ASIO unter Windows wird einmal und gezielt geöffnet: Beim Wechsel auf den Treiber „ASIO“ öffnete die App erst einen beliebigen Treiber (ASIO4ALL, falls installiert, sonst den ersten der Liste) und gleich darauf erneut. Jetzt öffnet sie einen Treiber einmal, und zwar den eines echten Interfaces vor einem Wrapper.
+- Absturz mit ASIO4ALL behoben: Ein geöffneter ASIO-Treiber wird nicht mehr geschlossen und neu geöffnet, wenn er anfangs kein Audio liefert. ASIO4ALL beendete die App in diesem Fall mit einer Zugriffsverletzung in asio4all64.dll.
+- Schutz vor fehlerhaften ASIO-Treibern: Beendet ein Treiber die App beim Öffnen, merkt sie sich das, öffnet ihn beim nächsten Start nicht von selbst wieder und nennt ihn unter Ausgabe.
+- Protokolle für die Fehlersuche: Audio.log nennt jedes geöffnete Audiogerät mit Abtastrate, Puffer und Kanälen, Absturz.log die Aufrufliste eines Absturzes. Beide liegen im Datenordner der App neben Update.log.
 - Automation über die Rückseite ohne Sprung: Der Azimut endet bei -180° und +180°, beide Werte sind hinten. Führt eine Automation dort über die Naht, verbindet die DAW die beiden Enden mit einer steilen Linie, und die Quelle raste für diesen Moment einmal quer durch die Front, hörbar und in der Ansicht sichtbar. Das Plugin hält jetzt die Position, solange der Azimut schneller läuft als jede echte Bewegung (über 2000° pro Sekunde), und übernimmt den neuen Wert danach.
 - Update auf dem Mac repariert: Nach einem Update blieb die alte Version als „Raumklang.app.alt“ im Programme-Ordner liegen, weil macOS dem Aufräum-Skript das Löschen einer App verweigert. Das Dock öffnete danach weiter diese alte Version, und das nächste Update landete unter falschem Namen und startete nicht. Jetzt entfernt die App ihre alte Version selbst, installiert immer nach „Raumklang.app“ und räumt liegen gebliebene alte Versionen beim Start weg.
 - Update-Protokoll ausführlicher: Es nennt, von wo die App läuft, wohin die neue Version kommt und ob Aufräumen und Neustart gelungen sind.
