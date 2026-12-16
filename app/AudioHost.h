@@ -39,6 +39,21 @@ public:
     juce::String setInputsEnabled(bool on);
     /// Windows: the ASIO driver of a real interface (not a wrapper like ASIO4ALL), or empty.
     juce::String preferredAsioDriver();
+    /// Windows, message thread: opens one ASIO driver, once, with all of its channels. Choosing
+    /// the driver type through the device manager would open JUCE's default driver first
+    /// (ASIO4ALL if installed, else the first in the list) and reopen it right after.
+    juce::String openAsioDriver(const juce::String& driver);
+    /// The ASIO driver to open when the user switches to ASIO: a real interface if there is one.
+    juce::String asioDriverToOpen();
+    /// An ASIO driver runs inside this process, so a faulty one takes the app down with it.
+    /// Before opening one its name goes into a marker file, removed once audio has run for a
+    /// few seconds. A marker found at the next start names the driver that ended the app.
+    void noteOpening(const juce::String& type, const juce::String& device);
+    void noteOpened(const juce::String& error);
+    /// The driver that ended the app last time (empty if none). Set by start().
+    juce::String crashedDriver() const { return crashedDriver_; }
+    /// Appends a line to Audio.log in the app's data folder (message thread).
+    static void log(const juce::String& line);
     bool inputsEnabled() const noexcept { return inputsEnabled_; }
     void stop();
     /// Message thread: remembers the device the user chose, so it can be reopened later.
@@ -129,6 +144,9 @@ private:
     uint64_t seenCallbacks_ = 0;
     double aliveAt_ = 0.0, reopenAt_ = 0.0;
     int reopenTries_ = 0;
+    juce::String crashedDriver_;
+    double markerClearAt_ = 0.0;   // message thread: when the "opening" marker may go
+    uint64_t markerCallbacks_ = 0; // callbacks seen when the device had just opened
     bool inputsEnabled_ = false;
     std::atomic<double> sampleRate_{48000.0};
     rk::RoomSimulator room_;

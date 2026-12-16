@@ -1,4 +1,5 @@
 #include "AudioHost.h"
+#include <rk_ui/Scene.h>
 #include <rk_ui/Strings.h>
 
 namespace rkapp {
@@ -35,10 +36,80 @@ juce::String AudioHost::preferredAsioDriver() {
     return {};
 }
 
+namespace {
+juce::File openingMarker() { return rkui::appDataFolder().getChildFile("Audio-oeffnet.txt"); }
+} // namespace
+
+void AudioHost::log(const juce::String& line) {
+    const juce::File f = rkui::appDataFolder().getChildFile("Audio.log");
+    if (f.getSize() > 200 * 1024) f.deleteFile();
+    f.appendText(juce::Time::getCurrentTime().toString(true, true) + "  " + line + "\n");
+}
+
+void AudioHost::noteOpening(const juce::String& type, const juce::String& device) {
+    log(juce::String::fromUTF8("Öffne ") + type + ": " + device);
+    if (type == "ASIO") openingMarker().replaceWithText(device);
+    markerClearAt_ = 0.0;
+}
+
+void AudioHost::noteOpened(const juce::String& error) {
+    if (error.isNotEmpty()) {
+        log(juce::String::fromUTF8("Nicht geöffnet: ") + error);
+        openingMarker().deleteFile();
+        markerClearAt_ = 0.0;
+        return;
+    }
+    if (auto* d = devices.getCurrentAudioDevice())
+        log("Offen: " + d->getName() + ", " + juce::String(d->getCurrentSampleRate(), 0) + " Hz, Puffer " +
+            juce::String(d->getCurrentBufferSizeSamples()) + ", " + juce::String(d->getActiveOutputChannels().countNumberOfSetBits()) +
+            juce::String::fromUTF8(" Ausgänge, ") + juce::String(d->getActiveInputChannels().countNumberOfSetBits()) + juce::String::fromUTF8(" Eingänge"));
+    else
+        log(juce::String::fromUTF8("Kein Gerät offen"));
+    // The marker stays until audio has run for a while: a driver can also fail in its first callbacks.
+    markerCallbacks_ = callbacks_.load(std::memory_order_relaxed);
+    markerClearAt_ = juce::Time::getMillisecondCounterHiRes() + 3000.0;
+}
+
+juce::String AudioHost::asioDriverToOpen() {
+    const juce::String real = preferredAsioDriver();
+    if (real.isNotEmpty()) return real;
+    for (auto* t : devices.getAvailableDeviceTypes())
+        if (t->getTypeName() == "ASIO") {
+            t->scanForDevices();
+            return t->getDeviceNames(false)[0];
+        }
+    return {};
+}
+
+juce::String AudioHost::openAsioDriver(const juce::String& driver) {
+    if (driver.isEmpty()) return rkui::tr("Kein ASIO-Treiber gefunden");
+    juce::XmlElement state("DEVICESETUP");
+    state.setAttribute("deviceType", "ASIO");
+    state.setAttribute("audioOutputDeviceName", driver);
+    state.setAttribute("audioInputDeviceName", inputsEnabled_ ? driver : juce::String());
+    noteOpening("ASIO", driver);
+    devices.closeAudioDevice();
+    const juce::String err = devices.initialise(inputsEnabled_ ? kMaxDeviceInputs : 0, rk::kMaxSpeakers, &state, false);
+    noteOpened(err);
+    if (err.isEmpty()) rememberSetup();
+    return err;
+}
+
 juce::String AudioHost::start(const juce::XmlElement* savedState, bool withInputs) {
     inputsEnabled_ = withInputs;
     std::unique_ptr<juce::XmlElement> state;
-    if (savedState == nullptr) {
+    // A marker left by the last run: the app ended while it opened that ASIO driver. It is not
+    // opened again by itself, or the app would end at every start.
+    const juce::File marker = openingMarker();
+    if (marker.existsAsFile()) {
+        crashedDriver_ = marker.loadFileAsString().trim();
+        marker.deleteFile();
+        log(juce::String::fromUTF8("Letzter Start endete beim Öffnen des ASIO-Treibers: ") + crashedDriver_);
+        savedState = nullptr;
+    }
+    if (crashedDriver_.isNotEmpty()) {
+        // System default below.
+    } else if (savedState == nullptr) {
         // First start on Windows: a multichannel interface with its own ASIO driver is opened
         // through it, so all of its channels are there instead of only the stereo pairs of WDM.
         const juce::String asio = preferredAsioDriver();
@@ -55,7 +126,9 @@ juce::String AudioHost::start(const juce::XmlElement* savedState, bool withInput
             state->setAttribute("audioDeviceInChans", "0");
         }
     }
+    if (state != nullptr) noteOpening(state->getStringAttribute("deviceType"), state->getStringAttribute("audioOutputDeviceName"));
     juce::String err = devices.initialise(withInputs ? kMaxDeviceInputs : 0, rk::kMaxSpeakers, state.get(), true);
+    noteOpened(err);
     if (err.isNotEmpty()) {
         // Fall back to outputs only (e.g. microphone permission denied).
         inputsEnabled_ = false;
@@ -74,6 +147,11 @@ void AudioHost::rememberSetup() {
 }
 
 bool AudioHost::maintain() {
+    if (markerClearAt_ > 0.0 && juce::Time::getMillisecondCounterHiRes() > markerClearAt_ &&
+        callbacks_.load(std::memory_order_relaxed) != markerCallbacks_) {
+        openingMarker().deleteFile(); // audio runs: the driver is fine
+        markerClearAt_ = 0.0;
+    }
     if (simulating() || wanted_.outputDeviceName.isEmpty()) return false;
     const double now = juce::Time::getMillisecondCounterHiRes();
     const uint64_t n = callbacks_.load(std::memory_order_relaxed);
@@ -107,7 +185,9 @@ bool AudioHost::maintain() {
     }
     devices.closeAudioDevice();
     if (devices.getCurrentAudioDeviceType() != wantedType_) devices.setCurrentAudioDeviceType(wantedType_, false);
+    noteOpening(wantedType_, setup.outputDeviceName);
     const juce::String err = devices.setAudioDeviceSetup(setup, true);
+    noteOpened(err);
     if (err.isNotEmpty()) {
         const juce::ScopedLock sl(errorLock_);
         error_ = err;

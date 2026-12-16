@@ -449,6 +449,13 @@ MainComponent::MainComponent()
         // Inputs only when access is already granted: no microphone prompt for test signals or DAW tracks.
         const juce::String err = host_.start(audioState.get(), micAccess() == MicAccess::Granted);
         if (err.isNotEmpty()) statusText_ = err;
+        if (host_.crashedDriver().isNotEmpty()) {
+            // The stored device is not tried again; the user picks one under Output.
+            settings_->removeValue("audioDevice");
+            settings_->saveIfNeeded();
+            deviceError_ = tr("Raumklang wurde beim letzten Start beendet, während der ASIO-Treiber geöffnet wurde:") + " " + host_.crashedDriver() +
+                           ". " + tr("Der Treiber wird nicht von selbst wieder geöffnet. Details stehen in Audio.log im Datenordner der App.");
+        }
     }
 
     // Restore the autosave, or show the introduction.
@@ -1439,7 +1446,9 @@ void MainComponent::addDeviceRows() {
         setup.inputChannels.clear();
         if (!host_.inputsEnabled()) setup.inputDeviceName = {};
         if (setup.inputDeviceName.isNotEmpty()) setup.inputChannels.setRange(0, AudioHost::kMaxDeviceInputs, true);
+        host_.noteOpening(host_.devices.getCurrentAudioDeviceType(), setup.outputDeviceName);
         deviceError_ = host_.devices.setAudioDeviceSetup(setup, true);
+        host_.noteOpened(deviceError_);
         if (deviceError_.isEmpty()) host_.rememberSetup();
         if (auto xml = host_.devices.createStateXml()) settings_->setValue("audioDevice", xml.get());
         later();
@@ -1452,7 +1461,15 @@ void MainComponent::addDeviceRows() {
         auto* row = inspector_.add(std::make_unique<rkui::ChoiceRow>(tr("Treiber"), names), 26);
         row->box().setSelectedItemIndex(names.indexOf(dm.getCurrentAudioDeviceType()), juce::dontSendNotification);
         row->setTooltip(tr("ASIO zeigt alle Kanäle eines Mehrkanal-Interfaces, Windows Audio nur die Stereopaare der WDM-Geräte."));
-        row->onChange = [this, names, apply](int i) {
+        row->onChange = [this, names, apply, later](int i) {
+            if (names[i] == "ASIO") {
+                // One driver, opened once: the interface's own driver rather than a wrapper.
+                deviceError_ = host_.openAsioDriver(host_.asioDriverToOpen());
+                if (deviceError_.isEmpty())
+                    if (auto xml = host_.devices.createStateXml()) settings_->setValue("audioDevice", xml.get());
+                later();
+                return;
+            }
             host_.devices.setCurrentAudioDeviceType(names[i], true);
             deviceError_.clear();
             // Open every output of the new driver, and the inputs only if they were open before.
