@@ -2,6 +2,7 @@
 
 ## Unveröffentlicht
 
+- Aufnahme in der App: Der rote Knopf oben rechts nimmt die Lautsprechersignale auf, nach Kompressor und Limiter, als WAV mit 32 Bit Gleitkomma. Wahlweise entsteht eine Mehrkanal-Datei oder eine Monodatei je Lautsprecher, bei Kopfhörer-Ausgabe eine Stereodatei mit dem binauralen Signal. Format und Ordner stehen unter Ausgabe, Aufnahme. Das Return-Plugin ist dafür nicht mehr nötig.
 - CI robuster: Ein nicht erreichbares Paketverzeichnis eines Drittanbieters bricht den Linux-Build nicht mehr ab. Daran war das Release nach der Korrektur der Azimut-Automation gescheitert.
 - Hilfe mit Bildern: Jedes der acht Themen beginnt mit einer Grafik (Schritte, Lautsprecher-Layout mit Azimut und Trennfrequenz, Einmessen, Quellen mit Bewegung, Aufbau des Halls, Signalweg der Ausgabe, Szenenwechsel, Weg zwischen DAW und App). Die Abschnitte stehen in Karten. Die Grafiken folgen dem dunklen und hellen Theme.
 - ASIO unter Windows wird einmal und gezielt geöffnet: Beim Wechsel auf den Treiber „ASIO“ öffnete die App erst einen beliebigen Treiber (ASIO4ALL, falls installiert, sonst den ersten der Liste) und gleich darauf erneut. Jetzt öffnet sie einen Treiber einmal, und zwar den eines echten Interfaces vor einem Wrapper.

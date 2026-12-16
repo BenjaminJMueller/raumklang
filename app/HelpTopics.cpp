@@ -51,14 +51,7 @@ std::vector<HelpTopic> helpTopics() {
              "# Raumgröße und Pre-Delay\n"
              "Die Raumgröße ist der Abstand der Wände. Das Pre-Delay ist die Zeit zwischen Direktschall und ersten Reflexionen.")},
         {tr("Ausgabe"),
-         tr("# Audiogerät\n"
-             "Raumklang spielt direkt auf das Audio-Interface, ohne virtuelle Audiogeräte. Unter Windows stehen ASIO und Windows Audio (WASAPI) zur Wahl.\n"
-             "# Routing\n"
-             "Standard: Lautsprecher 1 auf Ausgang 1 und so weiter. Mehrere Lautsprecher auf einem Ausgang werden summiert.\n"
-             "# Kopfhörer\n"
-             "„Kopfhörer, Anlage“ bildet die eingerichteten Lautsprecher binaural nach. „Kopfhörer, frei“ rechnet die Quellen direkt binaural. Als HRTF stehen ein Kopfmodell, die Kunstköpfe KU 100 und KEMAR sowie eigene SOFA-Dateien zur Wahl. Eine SOFA-Datei lässt sich auch auf das Fenster ziehen.\n"
-             "# Kompressor und Limiter\n"
-             "Der Kompressor regelt alle Lautsprecher gemeinsam, die räumliche Abbildung bleibt erhalten. Der Limiter ist die letzte Stufe vor jedem Ausgang, kein Sample überschreitet das Ceiling.")},
+         tr("# Audiogerät\nRaumklang spielt direkt auf das Audio-Interface, ohne virtuelle Audiogeräte. Unter Windows stehen ASIO und Windows Audio (WASAPI) zur Wahl.\n# Routing\nStandard: Lautsprecher 1 auf Ausgang 1 und so weiter. Mehrere Lautsprecher auf einem Ausgang werden summiert.\n# Kopfhörer\n„Kopfhörer, Anlage“ bildet die eingerichteten Lautsprecher binaural nach. „Kopfhörer, frei“ rechnet die Quellen direkt binaural. Als HRTF stehen ein Kopfmodell, die Kunstköpfe KU 100 und KEMAR sowie eigene SOFA-Dateien zur Wahl. Eine SOFA-Datei lässt sich auch auf das Fenster ziehen.\n# Kompressor und Limiter\nDer Kompressor regelt alle Lautsprecher gemeinsam, die räumliche Abbildung bleibt erhalten. Der Limiter ist die letzte Stufe vor jedem Ausgang, kein Sample überschreitet das Ceiling.\n# Aufnahme\nDer rote Knopf oben rechts nimmt die Lautsprechersignale nach Kompressor und Limiter auf, als WAV mit 32 Bit Gleitkomma. Unter Ausgabe, Aufnahme stehen eine Mehrkanal-Datei oder eine Monodatei je Lautsprecher zur Wahl. Bei Kopfhörer-Ausgabe entsteht eine Stereodatei mit dem binauralen Signal.")},
         {tr("Szenen"),
          tr("Eine Szene speichert den Mix: Position, Pegel, Breite und Hall-Send jeder Quelle, die Positionen der DAW-Spuren und den Raum.\n"
              "# Anlegen und abrufen\n"

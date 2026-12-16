@@ -327,6 +327,8 @@ MainComponent::MainComponent()
     openBtn_.onClick = [this] { openProject(); };
     saveBtn_.onClick = [this] { saveProjectAs(); };
     helpBtn_.onClick = [this] { showHelpMenu(); };
+    recordBtn_.onClick = [this] { toggleRecording(); };
+    addAndMakeVisible(recordBtn_);
     addBtn_->onClick = [this] { if (step_ == StepSpeakers) addSpeaker(); else addSource(); };
     for (juce::Component* b : {(juce::Component*)&undoBtn_, (juce::Component*)&redoBtn_, (juce::Component*)&openBtn_,
                                (juce::Component*)&saveBtn_, (juce::Component*)&helpBtn_, (juce::Component*)addBtn_.get()})
@@ -1831,6 +1833,30 @@ void MainComponent::buildOutputPage() {
         rebuildInspector();
         updateCoach();
     };
+    inspector_.add(std::make_unique<rkui::SectionHeader>(tr("Aufnahme"), tr("Der rote Knopf oben nimmt die Lautsprechersignale auf, nach Kompressor und Limiter, als WAV mit 32 Bit Gleitkomma. Mit Kopfhörer-Ausgabe entsteht eine Stereodatei mit dem binauralen Signal.\n\n"
+        "Aufgenommen werden alle Lautsprecher des Layouts, auch solche ohne Ausgang am Audiogerät.")), 26);
+    {
+        auto* files = inspector_.add(std::make_unique<rkui::ChoiceRow>(tr("Dateien"), juce::StringArray{tr("Eine Mehrkanal-Datei"), tr("Eine Datei je Lautsprecher")}), 26);
+        files->box().setSelectedItemIndex(settings_->getBoolValue("recordSplit", false) ? 1 : 0, juce::dontSendNotification);
+        files->setTooltip(tr("Einzelne Monodateien lassen sich in jede DAW ziehen. Eine Mehrkanal-Datei hält alles zusammen, nicht jede DAW öffnet aber beliebige Kanalzahlen."));
+        files->onChange = [this](int i) {
+            settings_->setValue("recordSplit", i == 1);
+            settings_->saveIfNeeded();
+        };
+        auto list = std::make_unique<rkui::ActionList>(std::vector<rkui::ActionList::Action>{
+            {tr("Ordner wählen"), recordingFolder().getFullPathName(), [this] {
+                 chooser_ = std::make_unique<juce::FileChooser>(tr("Ordner für Aufnahmen"), recordingFolder());
+                 chooser_->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
+                                       [sp = juce::Component::SafePointer<MainComponent>(this)](const juce::FileChooser& fc) {
+                                           if (sp == nullptr || fc.getResult() == juce::File()) return;
+                                           sp->settings_->setValue("recordFolder", fc.getResult().getFullPathName());
+                                           sp->settings_->saveIfNeeded();
+                                           sp->rebuildInspector();
+                                       });
+             }}});
+        const int h = list->idealHeight();
+        inspector_.add(std::move(list), h);
+    }
     inspector_.addDetails(tr("Der Lautsprechertest spielt rosa Rauschen nacheinander auf jedem Lautsprecher, je 1,5 s.\n\n"
         "Windows: ASIO oder Windows Audio (WASAPI). Mit ASIO ist jeder Kanal eines Mehrkanal-Interfaces einzeln verfügbar. ASIO4ALL oder JACK sind nicht nötig."));
 }
@@ -2045,6 +2071,51 @@ void MainComponent::showAbout() {
     addAndMakeVisible(*about_);
     about_->setBounds(getLocalBounds());
     about_->grabKeyboardFocus();
+}
+
+juce::File MainComponent::recordingFolder() const {
+    const juce::String stored = settings_->getValue("recordFolder");
+    if (stored.isNotEmpty() && juce::File::isAbsolutePath(stored)) return juce::File(stored);
+    return juce::File::getSpecialLocation(juce::File::userMusicDirectory).getChildFile("Raumklang");
+}
+
+void MainComponent::toggleRecording() {
+    auto& rec = host_.recorder;
+    if (rec.isRecording() || recordBtn_.recording()) {
+        const auto result = rec.stop();
+        recordBtn_.setRecording(false, 0.0);
+        resized();
+        juce::String problem = result.error;
+        if (result.droppedSamples > 0) {
+            if (problem.isNotEmpty()) problem << "\n\n";
+            problem << tr("Der Datenträger war zeitweise zu langsam. In der Aufnahme fehlen") << " "
+                    << rkui::num((double)result.droppedSamples / juce::jmax(1.0, host_.sampleRate()), 2) << " s.";
+        }
+        if (problem.isNotEmpty())
+            juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon, tr("Aufnahme unvollständig"), problem);
+        if (!result.files.isEmpty()) result.files[0].revealToUser();
+        return;
+    }
+    auto* device = host_.devices.getCurrentAudioDevice();
+    juce::String err;
+    if (device == nullptr || host_.simulating()) {
+        err = tr("Kein Audiogerät offen");
+    } else {
+        juce::StringArray names;
+        if (!scene_.headphones)
+            for (const auto& sp : scene_.layout.speakers) names.add(juce::String::fromUTF8(sp.name.c_str()));
+        const juce::String base = "Raumklang " + juce::Time::getCurrentTime().formatted("%Y-%m-%d %H-%M-%S");
+        const bool split = settings_->getBoolValue("recordSplit", false) && !scene_.headphones;
+        // One file per speaker: a folder of its own keeps the files of one take together.
+        const juce::File folder = split ? recordingFolder().getChildFile(base) : recordingFolder();
+        err = rec.start(folder, base, host_.engine.numOutputChannels(), host_.sampleRate(), split, names);
+    }
+    if (err.isNotEmpty()) {
+        juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon, tr("Aufnahme nicht möglich"), err);
+        return;
+    }
+    recordBtn_.setRecording(true, 0.0);
+    resized();
 }
 
 void MainComponent::showHelp() {
@@ -2436,6 +2507,10 @@ void MainComponent::timerCallback() {
         if (auto* top = getTopLevelComponent()) top->repaint();
     lastTick_ = wall;
     if (fading_) stepSnapshotFade(now);
+    if (recordBtn_.recording()) {
+        if (host_.recorder.failed()) toggleRecording(); // disk full: close the files and say so
+        else recordBtn_.setRecording(true, host_.recorder.seconds());
+    }
     if (now - deviceSummaryAt_ > 1000.0) {
         deviceSummaryAt_ = now;
         // Interface unplugged and plugged in again: open it anew, no reselecting needed.
@@ -2673,6 +2748,8 @@ void MainComponent::resized() {
     right.removeFromRight(13); // separator
     redoBtn_.setBounds(right.removeFromRight(30));
     undoBtn_.setBounds(right.removeFromRight(30));
+    right.removeFromRight(13); // separator
+    recordBtn_.setBounds(right.removeFromRight(recordBtn_.recording() ? RecordButton::kRecordingWidth : RecordButton::kIdleWidth));
 
     auto side = r.removeFromLeft(kSidebar);
     side.removeFromBottom(52);
@@ -2695,6 +2772,7 @@ void MainComponent::updateTooltips() {
     openBtn_.setTooltip(tr("Öffnen …"));
     saveBtn_.setTooltip(tr("Sichern unter …"));
     helpBtn_.setTooltip(tr("Hilfe"));
+    recordBtn_.setTooltip(tr("Lautsprechersignale aufnehmen"));
 }
 
 void MainComponent::showIntro(bool keepProject) {

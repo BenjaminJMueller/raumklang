@@ -3,6 +3,8 @@
 // No virtual audio cables or routing tools are needed.
 #pragma once
 
+#include "Recorder.h"
+
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <rk/bridge.hpp>
 #include <rk/calibration.hpp>
@@ -93,6 +95,10 @@ public:
     void readScope(float* dst, int n) const noexcept;
     /// Off: DAW tracks are ignored (they fall back to playing in the DAW).
     std::atomic<bool> bridgeEnabled{true};
+    /// Recording of the speaker signals (in headphone mode: the binaural stereo signal), taken
+    /// after compressor and limiter and before the routing to the device outputs. While it
+    /// runs every speaker is rendered, also those the audio device has no output for.
+    Recorder recorder;
     /// Speaker calibration: while it runs, every output is silent except the measuring sweep.
     rk::calib::SweepRunner calibration;
     /// Names of the active device inputs, in the order the audio callback sees them.

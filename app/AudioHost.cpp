@@ -18,7 +18,10 @@ AudioHost::AudioHost() {
     engine.prepare(48000.0, 512);
 }
 
-AudioHost::~AudioHost() { stop(); }
+AudioHost::~AudioHost() {
+    recorder.stop();
+    stop();
+}
 
 juce::String AudioHost::preferredAsioDriver() {
     for (auto* t : devices.getAvailableDeviceTypes()) {
@@ -450,13 +453,15 @@ void AudioHost::audioDeviceIOCallbackWithContext(const float* const* inputs, int
         // Measuring: calibration.process() replaces the engine output (silence + sweep on one
         // speaker) and records the mic, before the signals go to the device or back to the DAW.
         const bool identity = routeIdentity_.load(std::memory_order_relaxed);
-        if (toDaw || !identity) {
+        const bool recording = recorder.isRecording();
+        if (toDaw || !identity || recording) {
             // Speakers first into their own buffers, then to the DAW and through the routing.
             const int spk = juce::jlimit(1, rk::kMaxSpeakers, engine.numOutputChannels());
             for (int c = 0; c < spk; ++c) out[c] = &returnBuffers_[(size_t)c * kGenBlock];
             engine.process(in, kTotalInputs, out, spk, n);
             calibration.process(in, numInputs, out, spk, n);
             if (toDaw) returnSender_.write(out, std::min(spk, rk::bridge::kReturnChannels), n);
+            if (recording) recorder.push(out, spk, n);
             for (int c = 0; c < numOutputs; ++c)
                 if (outputs[c] != nullptr) std::fill(outputs[c] + off, outputs[c] + off + n, 0.0f);
             for (int c = 0; c < spk; ++c) {
