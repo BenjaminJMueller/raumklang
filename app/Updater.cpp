@@ -701,10 +701,11 @@ void Updater::download() {
 
     // After quitting: remove the old bundle, install the plugins, start the new version.
     const juce::File script = tmp_.getChildFile("update.sh");
-    script.replaceWithText(
+    script.replaceWithText(juce::String::fromUTF8(
         "#!/bin/sh\n"
         "APP=\"$1\"; NEW=\"$2\"; PID=\"$3\"; TMP=\"$4\"; LOG=\"$5\"; OLD=\"$6\"\n"
         "exec >>\"$LOG\" 2>&1\n"
+        "trap '' HUP\n"
         "echo \"$(date '+%F %T')  Skript: warte auf das Ende von Raumklang ($PID)\"\n"
         "N=0; while kill -0 \"$PID\" 2>/dev/null && [ $N -lt 100 ]; do sleep 0.3; N=$((N+1)); done\n"
         "[ -n \"$OLD\" ] && [ -e \"$OLD\" ] && rm -rf \"$OLD\"\n"
@@ -715,16 +716,30 @@ void Updater::download() {
         "for p in \"$NEW\"/Plugins/*.vst3; do [ -e \"$p\" ] && rm -rf \"$VST/$(basename \"$p\")\" && /usr/bin/ditto \"$p\" \"$VST/$(basename \"$p\")\"; done\n"
         "/usr/bin/xattr -dr com.apple.quarantine \"$APP\" \"$AU\"/Raumklang*.component \"$VST\"/Raumklang*.vst3 2>/dev/null\n"
         "killall -9 AudioComponentRegistrar 2>/dev/null\n"
-        "echo \"$(date '+%F %T')  Skript: fertig, starte die neue Version\"\n"
-        "/usr/bin/open \"$APP\" || echo \"$(date '+%F %T')  Skript: Start der neuen Version fehlgeschlagen ($?)\"\n"
-        "rm -rf \"$TMP\"\n");
+        // Starting again: right after quitting, macOS may still count the old process as the running
+        // app and then "open" only activates nothing. So: wait a moment, register the new bundle,
+        // ask for a new instance, check that it runs, try again, and as a last resort start the binary.
+        "BIN=\"$APP/Contents/MacOS/Raumklang\"\n"
+        "runs() { /usr/bin/pgrep -f \"$BIN\" >/dev/null 2>&1; }\n"
+        "sleep 1\n"
+        "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f \"$APP\" 2>/dev/null\n"
+        "T=0; while [ $T -lt 5 ] && ! runs; do\n"
+        "  T=$((T+1)); echo \"$(date '+%F %T')  Skript: starte die neue Version, Versuch $T\"\n"
+        "  /usr/bin/open -n \"$APP\" || echo \"$(date '+%F %T')  Skript: open meldet Fehler $?\"\n"
+        "  W=0; while [ $W -lt 10 ] && ! runs; do sleep 0.3; W=$((W+1)); done\n"
+        "done\n"
+        "if ! runs; then echo \"$(date '+%F %T')  Skript: open hat nicht gestartet, starte das Programm direkt\"; \"$BIN\" </dev/null >/dev/null 2>&1 & sleep 2; fi\n"
+        "if runs; then echo \"$(date '+%F %T')  Skript: neue Version läuft\"; else echo \"$(date '+%F %T')  Skript: neue Version ließ sich nicht starten\"; fi\n"
+        "rm -rf \"$TMP\"\n"));
     juce::ChildProcess chmod;
     chmod.start(juce::StringArray{"/bin/chmod", "755", script.getFullPathName()});
     chmod.waitForProcessToFinish(5000);
+    // Started through /bin/sh and without nohup: up to 0.1.94 the script never ran (no line of it in
+    // Update.log), nohup can refuse to start a command outside a terminal session.
     // Detached: survives the app quitting. If it does not start, the new version is in place
     // anyway and starts with the next click on the icon.
     juce::ChildProcess launcher;
-    const bool launched = launcher.start(juce::StringArray{"/bin/sh", "-c", "nohup \"$0\" \"$1\" \"$2\" \"$3\" \"$4\" \"$5\" \"$6\" >/dev/null 2>&1 &",
+    const bool launched = launcher.start(juce::StringArray{"/bin/sh", "-c", "/bin/sh \"$0\" \"$1\" \"$2\" \"$3\" \"$4\" \"$5\" \"$6\" </dev/null >>\"$5\" 2>&1 &",
                                                            script.getFullPathName(), app.getFullPathName(), folder.getFullPathName(), pid,
                                                            tmp_.getFullPathName(), logFile().getFullPathName(), alt.getFullPathName()}) &&
                           launcher.waitForProcessToFinish(5000);

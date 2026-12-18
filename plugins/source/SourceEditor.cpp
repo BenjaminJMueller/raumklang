@@ -30,7 +30,7 @@ SourceEditor::SourceEditor(SourceProcessor& p) : AudioProcessorEditor(p), proc_(
     room_.setSelectedSource(0);
     room_.setFirstLockedSource(1);
     room_.setMode(static_cast<rkui::RoomView::Mode>(
-        juce::jlimit(0, 3, (int)proc_.params.state.getProperty("view", (int)rkui::RoomView::Mode::Split))));
+        juce::jlimit(0, 3, (int)proc_.params.state.getProperty("view", (int)rkui::RoomView::Mode::Top))));
     room_.onModeChanged = [this](rkui::RoomView::Mode m) { proc_.params.state.setProperty("view", (int)m, nullptr); };
     room_.onSourceMoved = [this](int i, rk::Vec3 pos) {
         if (i != 0) return;
