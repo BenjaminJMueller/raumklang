@@ -26,10 +26,11 @@ bool german() { return rkui::language() == rkui::Language::German; }
 } // namespace
 
 // ---------------------------------------------------------------------------
-// First-run onboarding: what Raumklang does, the four areas of the app, then how to start.
+// First-run onboarding in three short pages: what Raumklang does (a small live scene with the
+// app's own sound particles), the four areas of the app, then how to start.
 // It can be opened again from the help menu.
 // ---------------------------------------------------------------------------
-class IntroOverlay : public juce::Component {
+class IntroOverlay : public juce::Component, private juce::Timer {
 public:
     std::function<void()> onDemo, onEmpty;
     std::function<void()> onSkip; // set when opened from the help menu: skipping keeps the project
@@ -38,37 +39,39 @@ public:
         skip_ = rkui::makeButton(tr("Überspringen"), false, true);
         next_ = rkui::makeButton(tr("Weiter"), true);
         back_ = rkui::makeButton(tr("Zurück"), false, true);
-        demo_ = rkui::makeButton({}, false, true);
-        empty_ = rkui::makeButton({}, false, true);
-        demo_->addMouseListener(this, false);
-        empty_->addMouseListener(this, false);
         skip_->onClick = [this] { skip(); };
         next_->onClick = [this] { setPage(page_ + 1); };
         back_->onClick = [this] { setPage(page_ - 1); };
-        demo_->onClick = [this] { if (onDemo) onDemo(); };
-        empty_->onClick = [this] { if (onEmpty) onEmpty(); };
-        for (auto* b : {skip_.get(), next_.get(), back_.get(), demo_.get(), empty_.get()}) addAndMakeVisible(*b);
+        for (auto* b : {skip_.get(), next_.get(), back_.get()}) addAndMakeVisible(*b);
         setPage(0);
         setWantsKeyboardFocus(true);
+        startTimerHz(30);
     }
 
-    static constexpr int kPages = 5;
+    static constexpr int kPages = 3;
 
     void setPage(int p) {
+        const int old = page_;
         page_ = juce::jlimit(0, kPages - 1, p);
+        if (page_ != old) {
+            slide_ = page_ > old ? 1.0f : -1.0f;
+            shownAt_ = now();
+        }
+        hover_ = -1;
+        setMouseCursor(juce::MouseCursor::NormalCursor);
         const bool last = page_ == kPages - 1;
         skip_->setVisible(!last);
         next_->setVisible(!last);
         back_->setVisible(page_ > 0);
-        demo_->setVisible(last);
-        empty_->setVisible(last);
         resized();
         repaint();
     }
 
-    static constexpr int kCardW = 660, kCardH = 540;
+    static constexpr int kCardW = 720, kCardH = 484, kHeroH = 300, kFootH = 60;
+    static constexpr float kRadius = 16.0f;
     /// The card in its own coordinates; cardTransform() places (and on small windows shrinks) it.
     static juce::Rectangle<int> card() { return {0, 0, kCardW, kCardH}; }
+    static juce::Rectangle<int> hero() { return {0, 0, kCardW, kHeroH}; }
     juce::AffineTransform cardTransform() const {
         // On a small window (notebook with display scaling) the whole card shrinks, buttons included,
         // instead of being cut off at the bottom.
@@ -79,47 +82,85 @@ public:
 
     void paint(juce::Graphics& g) override {
         const auto& p = rkui::palette();
-        g.fillAll(juce::Colours::black.withAlpha(0.55f));
+        g.fillAll(juce::Colours::black.withAlpha(0.6f));
         g.addTransform(cardTransform());
-        auto c = card().toFloat();
+        const auto c = card().toFloat();
         g.setColour(juce::Colours::black.withAlpha(0.35f));
-        g.fillRoundedRectangle(c.translated(0, 12).expanded(6), 18.0f);
+        g.fillRoundedRectangle(c.translated(0, 12).expanded(6), kRadius + 4.0f);
         g.setColour(p.bar);
-        g.fillRoundedRectangle(c, 14.0f);
-        g.setColour(p.lineStrong);
-        g.drawRoundedRectangle(c.reduced(0.25f), 14.0f, 0.75f);
-        // Footer with page dots.
-        auto foot = c.removeFromBottom(60.0f);
+        g.fillRoundedRectangle(c, kRadius);
+
+        const auto h = hero().toFloat();
+        const double t = now() - created_;
+        const float fade = fadeAt(now());
+        {
+            juce::Graphics::ScopedSaveState clipped(g);
+            juce::Path top;
+            top.addRoundedRectangle(h.getX(), h.getY(), h.getWidth(), h.getHeight(), kRadius, kRadius, true, true, false, false);
+            g.reduceClipRegion(top);
+            g.setColour(p.stage);
+            g.fillRect(h);
+            g.setGradientFill(juce::ColourGradient(p.accent.withAlpha(rkui::isDark() ? 0.16f : 0.10f), h.getCentreX(), h.getCentreY(),
+                                                   p.accent.withAlpha(0.0f), h.getCentreX(), h.getY() - 60.0f, true));
+            g.fillRect(h);
+            if (fade < 1.0f) {
+                g.beginTransparencyLayer(fade);
+                g.addTransform(juce::AffineTransform::translation(slide_ * (1.0f - fade) * 24.0f, 0.0f));
+            }
+            if (page_ == 0) paintScene(g, hero(), h.getCentre(), 108.0f, 1.0f, t);
+            else if (page_ == 1) paintAreas(g, t);
+            else paintStart(g, t);
+            if (fade < 1.0f) g.endTransparencyLayer();
+        }
         g.setColour(p.line);
-        g.drawHorizontalLine((int)foot.getY(), foot.getX(), foot.getRight());
-        float dx = foot.getX() + 24.0f;
+        g.fillRect(h.getX(), h.getBottom() - 1.0f, h.getWidth(), 1.0f);
+        g.setColour(p.lineStrong);
+        g.drawRoundedRectangle(c.reduced(0.25f), kRadius, 0.75f);
+
+        // Headline and one line of text.
+        static const char* const titles[kPages] = {"Willkommen bei Raumklang", "Von den Lautsprechern bis zur Ausgabe", "Womit möchtest du beginnen?"};
+        static const char* const lines[kPages] = {
+            "Quellen frei im Raum platzieren, auf beliebig vielen Lautsprechern.",
+            "Oben wechselst du zwischen den vier Bereichen. Hinter jedem (i) steht eine Erklärung.",
+            "Ohne Mehrkanal-Interface läuft die Demo über Kopfhörer."};
+        auto text = c.withTrimmedTop((float)kHeroH).withTrimmedBottom((float)kFootH).reduced(70.0f, 0.0f);
+        juce::AttributedString sub;
+        sub.append(tr(lines[page_]), rkui::uiFont(14.5f), p.text2.withMultipliedAlpha(fade));
+        sub.setJustification(juce::Justification::horizontallyCentred);
+        sub.setLineSpacing(2.0f);
+        juce::TextLayout tl;
+        tl.createLayout(sub, text.getWidth());
+        const float block = 34.0f + 6.0f + tl.getHeight();
+        text = text.withSizeKeepingCentre(text.getWidth(), block).translated(0.0f, 2.0f);
+        g.setColour(p.text.withMultipliedAlpha(fade));
+        g.setFont(rkui::uiFont(25.0f, true));
+        g.drawText(tr(titles[page_]), text.removeFromTop(34.0f), juce::Justification::centred);
+        text.removeFromTop(6.0f);
+        tl.draw(g, text);
+
+        // Footer with page dots.
+        const auto foot = c.withTop(c.getBottom() - (float)kFootH);
+        float dx = foot.getX() + 26.0f;
         for (int i = 0; i < kPages; ++i) {
             const bool on = i == page_;
             g.setColour(on ? p.accent : p.lineStrong);
-            g.fillRoundedRectangle(dx, foot.getCentreY() - 2.5f, on ? 18.0f : 5.0f, 5.0f, 2.5f);
-            dx += on ? 26.0f : 13.0f;
+            g.fillRoundedRectangle(dx, foot.getCentreY() - 3.0f, on ? 20.0f : 6.0f, 6.0f, 3.0f);
+            dx += on ? 28.0f : 14.0f;
         }
-        auto r = c.reduced(44.0f, 30.0f);
-        if (page_ == 0) paintWelcome(g, r);
-        else if (page_ < kPages - 1) paintArea(g, r, page_ - 1);
-        else paintStart(g, r);
     }
 
     void resized() override {
-        auto foot = card().removeFromBottom(60).reduced(16, 13);
-        next_->setBounds(foot.removeFromRight(110));
-        foot.removeFromRight(8);
+        auto foot = card().removeFromBottom(kFootH).reduced(18, 13);
+        if (next_->isVisible()) {
+            next_->setBounds(foot.removeFromRight(110));
+            foot.removeFromRight(8);
+        }
         back_->setBounds(foot.removeFromRight(100));
-        foot.removeFromRight(8);
+        if (back_->isVisible()) foot.removeFromRight(8);
+        else foot.setRight(back_->getRight());
         skip_->setBounds(foot.removeFromRight(130));
-        if (page_ == kPages - 1) back_->setBounds(card().removeFromBottom(60).reduced(16, 13).removeFromRight(100));
-        auto mid = card().withTrimmedTop(250).withTrimmedBottom(84).reduced(44, 0);
-        const int tw = (mid.getWidth() - 16) / 2;
-        demo_->setBounds(mid.removeFromLeft(tw).withHeight(160));
-        mid.removeFromLeft(16);
-        empty_->setBounds(mid.removeFromLeft(tw).withHeight(160));
         const auto t = cardTransform();
-        for (auto* b : {skip_.get(), next_.get(), back_.get(), demo_.get(), empty_.get()}) b->setTransform(t);
+        for (auto* b : {skip_.get(), next_.get(), back_.get()}) b->setTransform(t);
     }
 
     bool keyPressed(const juce::KeyPress& k) override {
@@ -139,153 +180,202 @@ public:
     }
 
     void mouseDown(const juce::MouseEvent&) override {} // block clicks to the UI below
-    void mouseMove(const juce::MouseEvent&) override { repaint(); }
-    void mouseEnter(const juce::MouseEvent&) override { repaint(); }
-    void mouseExit(const juce::MouseEvent&) override { repaint(); }
+    void mouseMove(const juce::MouseEvent& e) override { setHover(tileAt(e.position)); }
+    void mouseExit(const juce::MouseEvent&) override { setHover(-1); }
+    void mouseUp(const juce::MouseEvent& e) override {
+        if (e.mouseWasDraggedSinceMouseDown()) return;
+        const int tile = tileAt(e.position);
+        // The callbacks destroy this overlay, so nothing may follow them.
+        if (tile == 0 && onDemo) onDemo();
+        else if (tile == 1 && onEmpty) onEmpty();
+    }
 
 private:
-    struct Area { rkui::Icon icon; const char* title; const char* lead; const char* points[3]; };
-    static const Area& area(int i) {
+    static double now() { return juce::Time::getMillisecondCounterHiRes() * 0.001; }
+    float fadeAt(double t) const {
+        if (shownAt_ < 0.0) return 1.0f;
+        const float x = juce::jlimit(0.0f, 1.0f, (float)((t - shownAt_) / 0.28));
+        return 1.0f - (1.0f - x) * (1.0f - x) * (1.0f - x);
+    }
+
+    void timerCallback() override {
+        if (!isShowing()) return;
+        if (fadeAt(now()) < 1.0f || !settled_) {
+            settled_ = fadeAt(now()) >= 1.0f; // one more full repaint once the fade has ended
+            repaint();
+        } else {
+            repaint(hero().toFloat().transformedBy(cardTransform()).getSmallestIntegerContainer());
+        }
+    }
+
+    // ---- page 3: the two ways to start, as large tiles ----
+    static juce::Rectangle<float> tile(int i) {
+        constexpr float w = 300.0f, gap = 18.0f, hgt = 228.0f;
+        const float x0 = (kCardW - 2.0f * w - gap) * 0.5f;
+        return {x0 + (float)i * (w + gap), (kHeroH - hgt) * 0.5f, w, hgt};
+    }
+    int tileAt(juce::Point<float> screen) const {
+        if (page_ != kPages - 1) return -1;
+        const auto pt = screen.transformedBy(cardTransform().inverted());
+        for (int i = 0; i < 2; ++i)
+            if (tile(i).contains(pt)) return i;
+        return -1;
+    }
+    void setHover(int tileIndex) {
+        if (tileIndex == hover_) return;
+        hover_ = tileIndex;
+        setMouseCursor(hover_ >= 0 ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
+        repaint();
+    }
+
+    /// A ring of eight speakers seen from above with three sources circling in it, drawn with the
+    /// same sound particles as the views of the app: the demo scene in small.
+    void paintScene(juce::Graphics& g, juce::Rectangle<int> area, juce::Point<float> c, float rad, float scale, double t) {
+        const auto& p = rkui::palette();
+        constexpr int kSpeakers = 8;
+        constexpr float twoPi = juce::MathConstants<float>::twoPi;
+        const float spacing = twoPi / (float)kSpeakers;
+        const auto onCircle = [c](float angle, float r) { return c + juce::Point<float>(std::sin(angle), -std::cos(angle)) * r; };
+
+        g.setColour(p.line);
+        g.drawEllipse(c.x - rad, c.y - rad, 2.0f * rad, 2.0f * rad, 1.0f);
+        g.drawEllipse(c.x - rad * 0.5f, c.y - rad * 0.5f, rad, rad, 1.0f);
+
+        struct Orbit { float radius, speed, phase; };
+        static constexpr Orbit orbits[] = {{0.64f, 0.50f, 0.6f}, {0.86f, -0.34f, 2.7f}, {0.40f, 0.23f, 4.5f}};
+        float level[kSpeakers] = {};
+        juce::Point<float> sources[3];
+        for (int s = 0; s < 3; ++s) {
+            const float az = orbits[s].phase + orbits[s].speed * (float)t;
+            sources[s] = onCircle(az, rad * orbits[s].radius);
+            for (int i = 0; i < kSpeakers; ++i) {
+                // Panning between the two neighbouring speakers, as on a ring.
+                const float d = std::abs(std::remainder(az - ((float)i + 0.5f) * spacing, twoPi));
+                if (d >= spacing) continue;
+                const float gain = std::cos(d / spacing * juce::MathConstants<float>::halfPi);
+                level[i] += gain * gain;
+                rkui::drawSoundParticles(batch_, sources[s], onCircle(((float)i + 0.5f) * spacing, rad - 10.0f * scale),
+                                         rkui::itemColour(s), gain * gain, (uint32_t)(s * 16 + i + 1), t, 0.0f, scale);
+            }
+        }
+        batch_.draw(g, area);
+
+        for (int i = 0; i < kSpeakers; ++i) {
+            const float a = ((float)i + 0.5f) * spacing;
+            juce::Path box;
+            box.addRoundedRectangle(-8.0f * scale, -5.5f * scale, 16.0f * scale, 11.0f * scale, 3.0f * scale);
+            g.setColour(p.text3.interpolatedWith(p.text, juce::jmin(1.0f, level[i])));
+            g.fillPath(box, juce::AffineTransform::rotation(a).translated(onCircle(a, rad)));
+        }
+        g.setColour(p.text3);
+        g.fillEllipse(juce::Rectangle<float>(9.0f * scale, 9.0f * scale).withCentre(c));
+        for (int s = 0; s < 3; ++s)
+            rkui::drawNumberBadge(g, juce::Rectangle<float>(20.0f * scale, 20.0f * scale).withCentre(sources[s]), s + 1, rkui::itemColour(s));
+    }
+
+    /// Page 2: the four areas in the order of the bar at the top, lighting up one after the other.
+    void paintAreas(juce::Graphics& g, double t) const {
+        const auto& p = rkui::palette();
+        struct Area { rkui::Icon icon; const char* name; const char* text; };
         static const Area areas[] = {
-            {rkui::Icon::Speaker, "Lautsprecher",
-             "Hier wird der Aufbau beschrieben, auf dem Raumklang spielt.",
-             {"Vorlage wählen, vom Stereopaar über Ring und Kuppel bis zum Donut, oder Lautsprecher frei setzen.",
-              "In der Ansicht ziehen verschiebt Lautsprecher, links in der Liste lassen sie sich bearbeiten.",
-              "Einmessen mit Mikrofon oder iPhone bestimmt Position, Laufzeit und Pegel jedes Lautsprechers."}},
-            {rkui::Icon::Source, "Quellen",
-             "Quellen sind die Klänge, die im Raum verteilt werden.",
-             {"Eine Quelle ist ein Eingang des Audio-Interfaces oder ein Testklang. Spuren aus der DAW kommen über das Plugin „Raumklang Quelle“.",
-              "Quellen in der Ansicht ziehen oder rechts Azimut, Elevation und Abstand einstellen.",
-              "Die leuchtenden Teilchen zeigen, wie viel Schall jeder Lautsprecher gerade von einer Quelle bekommt."}},
-            {rkui::Icon::Output, "Raum und Ausgabe",
-             "Zum Schluss Hall und Wiedergabe einrichten.",
-             {"Raum: Raumtyp wählen und die Nachhallzeit für Tiefen, Mitten und Höhen in der Kurve ziehen.",
-              "Ausgabe: Audiogerät wählen und mit „Lautsprecher einzeln anspielen“ die Verkabelung prüfen.",
-              "Ohne Lautsprecher: unter „Hören über“ auf Kopfhörer umschalten. Szenen speichern den ganzen Mix."}},
+            {rkui::Icon::Speaker, "Lautsprecher", "Aufstellen und einmessen"},
+            {rkui::Icon::Source, "Quellen", "Im Raum platzieren"},
+            {rkui::Icon::Room, "Raum", "Nachhall einstellen"},
+            {rkui::Icon::Output, "Ausgabe", "Audiogerät wählen"},
         };
-        return areas[juce::jlimit(0, 2, i)];
-    }
-
-    /// Wrapped text at the top of `r`, never squeezed or cut with "…" (Segoe UI on Windows runs
-    /// wider than SF on the Mac). Returns the height it took.
-    static float drawWrapped(juce::Graphics& g, const juce::String& text, const juce::Font& font, juce::Colour colour,
-                             juce::Rectangle<float> r, juce::Justification just) {
-        juce::AttributedString a;
-        a.append(text, font, colour);
-        a.setJustification(just);
-        a.setLineSpacing(2.0f);
-        juce::TextLayout tl;
-        tl.createLayout(a, r.getWidth());
-        tl.draw(g, r.withHeight(tl.getHeight()));
-        return tl.getHeight();
-    }
-
-    void paintTitle(juce::Graphics& g, juce::Rectangle<float>& r, const juce::String& title, const juce::String& sub) const {
-        const auto& p = rkui::palette();
-        g.setColour(p.text);
-        g.setFont(rkui::uiFont(24.0f, true));
-        g.drawText(title, r.removeFromTop(34.0f), juce::Justification::centred);
-        r.removeFromTop(4.0f);
-        const float h = drawWrapped(g, sub, rkui::uiFont(14.0f), p.text2, r, juce::Justification::horizontallyCentred);
-        r.removeFromTop(juce::jmax(40.0f, h + 6.0f));
-    }
-
-    void paintWelcome(juce::Graphics& g, juce::Rectangle<float> r) const {
-        const auto& p = rkui::palette();
-        paintLogo(g, r.removeFromTop(80.0f).withSizeKeepingCentre(150.0f, 72.0f));
-        r.removeFromTop(8.0f);
-        paintTitle(g, r, tr("Willkommen bei Raumklang"),
-                   tr("Raumklang verteilt Klang frei im Raum, auf beliebig viele Lautsprecher, direkt über dein Audio-Interface."));
-        r.removeFromTop(14.0f);
-        const float h = drawWrapped(g, tr("Oben wechselst du zwischen vier Bereichen: Lautsprecher, Quellen, Raum und Ausgabe. "
-                                          "Die nächsten Seiten zeigen kurz, wofür sie da sind. Hinter jedem (i) steht eine Erklärung."),
-                                    rkui::uiFont(13.5f), p.text2, r, juce::Justification::horizontallyCentred);
-        r.removeFromTop(juce::jmax(64.0f, h + 12.0f) + 18.0f);
-        const rkui::Icon icons[] = {rkui::Icon::Speaker, rkui::Icon::Source, rkui::Icon::Room, rkui::Icon::Output};
-        const char* names[] = {"Lautsprecher", "Quellen", "Raum", "Ausgabe"};
-        auto row = r.removeFromTop(78.0f);
-        const float w = row.getWidth() / 4.0f;
+        constexpr float w = 148.0f, gap = 14.0f, hgt = 160.0f;
+        const float x0 = (kCardW - 4.0f * w - 3.0f * gap) * 0.5f;
+        const double beat = std::fmod(t / 1.8, 4.0);
         for (int i = 0; i < 4; ++i) {
-            auto cell = row.removeFromLeft(w);
-            auto ic = cell.removeFromTop(44.0f).withSizeKeepingCentre(44.0f, 44.0f);
-            g.setColour(p.accentSoft);
-            g.fillRoundedRectangle(ic, 11.0f);
-            rkui::drawIcon(g, icons[i], ic.withSizeKeepingCentre(22.0f, 22.0f), p.accent, 1.5f);
+            const float lit = (int)beat == i ? std::sin((float)(beat - std::floor(beat)) * juce::MathConstants<float>::pi) : 0.0f;
+            const juce::Rectangle<float> r(x0 + (float)i * (w + gap), (kHeroH - hgt) * 0.5f, w, hgt);
+            g.setColour(p.bar);
+            g.fillRoundedRectangle(r, 14.0f);
+            g.setColour(p.lineStrong.interpolatedWith(p.accent, lit));
+            g.drawRoundedRectangle(r.reduced(0.5f), 14.0f, 1.0f + 0.5f * lit);
+            auto in = r.reduced(10.0f, 20.0f);
+            const auto ic = in.removeFromTop(52.0f).withSizeKeepingCentre(52.0f, 52.0f);
+            g.setColour(p.accentSoft.interpolatedWith(p.accent, lit));
+            g.fillRoundedRectangle(ic, 13.0f);
+            rkui::drawIcon(g, areas[i].icon, ic.withSizeKeepingCentre(26.0f, 26.0f), p.accent.interpolatedWith(p.onAccent, lit), 1.6f);
+            in.removeFromTop(14.0f);
             g.setColour(p.text);
-            g.setFont(rkui::uiFont(13.5f, true));
-            g.drawText(tr(names[i]), cell.withTrimmedTop(8.0f), juce::Justification::centredTop);
+            g.setFont(rkui::uiFont(15.5f, true));
+            g.drawText(tr(areas[i].name), in.removeFromTop(22.0f), juce::Justification::centred);
+            in.removeFromTop(4.0f);
+            juce::AttributedString a;
+            a.append(tr(areas[i].text), rkui::uiFont(12.5f), p.text2);
+            a.setJustification(juce::Justification::horizontallyCentred);
+            juce::TextLayout tl;
+            tl.createLayout(a, in.getWidth());
+            tl.draw(g, in);
         }
     }
 
-    void paintArea(juce::Graphics& g, juce::Rectangle<float> r, int i) const {
+    void paintStart(juce::Graphics& g, double t) {
         const auto& p = rkui::palette();
-        const Area& a = area(i);
-        auto ic = r.removeFromTop(64.0f).withSizeKeepingCentre(56.0f, 56.0f);
-        g.setColour(p.accentSoft);
-        g.fillRoundedRectangle(ic, 14.0f);
-        rkui::drawIcon(g, a.icon, ic.withSizeKeepingCentre(28.0f, 28.0f), p.accent, 1.6f);
-        r.removeFromTop(12.0f);
-        paintTitle(g, r, tr(a.title), tr(a.lead));
-        r.removeFromTop(16.0f);
-        for (const char* pt : a.points) {
-            auto text = r.withTrimmedLeft(26.0f);
-            g.setColour(p.accent);
-            g.fillEllipse(r.getX() + 6.0f, r.getY() + 7.0f, 7.0f, 7.0f);
-            const float h = drawWrapped(g, tr(pt), rkui::uiFont(14.0f), p.text, text, juce::Justification::topLeft);
-            r.removeFromTop(juce::jmax(44.0f, h + 18.0f));
-        }
-    }
-
-    void paintStart(juce::Graphics& g, juce::Rectangle<float> r) const {
-        const auto& p = rkui::palette();
-        paintLogo(g, r.removeFromTop(80.0f).withSizeKeepingCentre(150.0f, 72.0f));
-        r.removeFromTop(8.0f);
-        paintTitle(g, r, tr("Wie möchtest du beginnen?"),
-                   tr("Die Demo spielt drei Testklänge, die um dich kreisen. Ohne Mehrkanal-Interface hörst du sie über Kopfhörer."));
-        const struct { juce::Component* b; rkui::Icon icon; const char* title; const char* text; } tiles[] = {
-            {demo_.get(), rkui::Icon::Source, "Mit Demo beginnen", "Ring aus 8 Lautsprechern, drei Testklänge kreisen. Sofort etwas zu hören."},
-            {empty_.get(), rkui::Icon::Speaker, "Eigenen Aufbau einrichten", "Mit den Lautsprechern beginnen: Vorlage wählen oder frei aufstellen."},
-        };
-        for (const auto& t : tiles) {
-            auto tr0 = t.b->getBounds().toFloat();
-            g.setColour(p.group);
-            g.fillRoundedRectangle(tr0, 12.0f);
-            g.setColour(t.b->isMouseOver() ? p.accent : p.line);
-            g.drawRoundedRectangle(tr0.reduced(0.5f), 12.0f, t.b->isMouseOver() ? 1.5f : 0.75f);
-            auto in = tr0.reduced(18.0f);
-            auto ic = in.removeFromTop(40.0f).removeFromLeft(40.0f);
-            g.setColour(p.accentSoft);
-            g.fillRoundedRectangle(ic, 10.0f);
-            rkui::drawIcon(g, t.icon, ic.withSizeKeepingCentre(20.0f, 20.0f), p.accent, 1.5f);
-            in.removeFromTop(12.0f);
+        static const char* const names[] = {"Demo anhören", "Eigener Aufbau"};
+        static const char* const texts[] = {"Drei Testklänge kreisen im Ring.", "Vorlage wählen oder frei aufstellen."};
+        for (int i = 0; i < 2; ++i) {
+            const auto r = tile(i);
+            const bool over = hover_ == i;
+            g.setColour(over ? p.bar.brighter(rkui::isDark() ? 0.06f : 0.0f) : p.bar);
+            g.fillRoundedRectangle(r, 14.0f);
+            g.setColour(over ? p.accent : p.lineStrong);
+            g.drawRoundedRectangle(r.reduced(0.5f), 14.0f, over ? 1.75f : 1.0f);
+            auto in = r.reduced(14.0f);
+            auto label = in.removeFromBottom(48.0f);
+            if (i == 0) {
+                juce::Graphics::ScopedSaveState clipped(g);
+                g.reduceClipRegion(in.toNearestInt());
+                paintScene(g, in.toNearestInt(), in.getCentre(), 58.0f, 0.62f, t);
+            } else {
+                paintTemplates(g, in);
+            }
             g.setColour(p.text);
-            g.setFont(rkui::uiFont(15.0f, true));
-            g.drawText(tr(t.title), in.removeFromTop(22.0f), juce::Justification::centredLeft);
-            drawWrapped(g, tr(t.text), rkui::uiFont(13.0f), p.text2, in, juce::Justification::topLeft);
+            g.setFont(rkui::uiFont(15.5f, true));
+            g.drawText(tr(names[i]), label.removeFromTop(22.0f), juce::Justification::centred);
+            g.setColour(p.text2);
+            g.setFont(rkui::uiFont(12.5f));
+            g.drawText(tr(texts[i]), label.removeFromTop(22.0f), juce::Justification::centred);
         }
     }
 
-    static void paintLogo(juce::Graphics& g, juce::Rectangle<float> r) {
-        // Two facing speaker rings with sound arcs: the donut, the thing that makes Raumklang special.
-        const auto c = r.getCentre();
-        for (int i = 0; i < 3; ++i) {
-            const float rad = 14.0f + i * 11.0f;
-            juce::Path arc;
-            arc.addCentredArc(c.x, c.y + 10.0f, rad, rad, 0.0f, -1.1f, 1.1f, true);
-            g.setColour(rkui::itemColour(i == 0 ? 3 : (i == 1 ? 2 : 0)).withAlpha(0.9f - i * 0.2f));
-            g.strokePath(arc, juce::PathStrokeType(2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-        }
-        g.setColour(rkui::itemColour(3));
-        g.fillEllipse(c.x - 5.0f, c.y + 5.0f, 10.0f, 10.0f);
-        for (int k = 0; k < 2; ++k) {
-            const float x = k == 0 ? r.getX() + 8.0f : r.getRight() - 24.0f;
-            g.setColour(rkui::itemColour(4));
-            g.fillRoundedRectangle(x, c.y - 4.0f, 16.0f, 13.0f, 3.5f);
+    /// Three speaker layouts from above: stereo pair, ring and dome.
+    static void paintTemplates(juce::Graphics& g, juce::Rectangle<float> r) {
+        const auto& p = rkui::palette();
+        constexpr float twoPi = juce::MathConstants<float>::twoPi;
+        const float w = r.getWidth() / 3.0f, rad = 30.0f;
+        for (int k = 0; k < 3; ++k) {
+            const auto c = r.withWidth(w).translated((float)k * w, 0.0f).getCentre();
+            const auto speaker = [&](float angle, float radius, juce::Colour colour) {
+                juce::Path box;
+                box.addRoundedRectangle(-5.0f, -3.5f, 10.0f, 7.0f, 2.0f);
+                g.setColour(colour);
+                g.fillPath(box, juce::AffineTransform::rotation(angle).translated(c.x + std::sin(angle) * radius, c.y - std::cos(angle) * radius));
+            };
+            g.setColour(p.line);
+            g.drawEllipse(c.x - rad, c.y - rad, 2.0f * rad, 2.0f * rad, 1.0f);
+            if (k == 0) {
+                speaker(-twoPi / 12.0f, rad, p.text2);
+                speaker(twoPi / 12.0f, rad, p.text2);
+            } else {
+                for (int i = 0; i < 8; ++i) speaker(((float)i + 0.5f) * twoPi / 8.0f, rad, p.text2);
+                if (k == 2)
+                    for (int i = 0; i < 4; ++i) speaker((float)i * twoPi / 4.0f, rad * 0.45f, p.accent);
+            }
+            g.setColour(p.text3);
+            g.fillEllipse(juce::Rectangle<float>(5.0f, 5.0f).withCentre(c));
         }
     }
 
-    int page_ = 0;
-    std::unique_ptr<juce::TextButton> skip_, next_, back_, demo_, empty_;
+    int page_ = 0, hover_ = -1;
+    float slide_ = 1.0f;
+    double shownAt_ = -1.0;
+    const double created_ = now(); // the scene starts with its sources well apart
+    bool settled_ = true;
+    rkui::ParticleBatch batch_;
+    std::unique_ptr<juce::TextButton> skip_, next_, back_;
 };
 
 // ---------------------------------------------------------------------------
