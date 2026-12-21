@@ -71,6 +71,10 @@ public:
     /// Message thread: position of the (mono) source for the stage view.
     rk::Vec3 sourcePosition() const;
     void setSourcePosition(rk::Vec3 p);
+    /// Where the source is right now, including a movement template (any thread).
+    rk::Vec3 shownPosition() const;
+    /// True while a movement template is chosen.
+    bool moving() const;
     int outputChannels() const { return outputChannels_.load(); }
     float takeOutputPeak(int c) { return engine.takeOutputPeak(c); }
     float takeInputPeak() { return inputPeak_.exchange(0.0f); }
@@ -108,6 +112,14 @@ private:
     std::atomic<float>* width_ = nullptr;
     std::atomic<float>* distAmt_ = nullptr;
     std::atomic<float>* route_ = nullptr;
+    std::atomic<float>* motion_ = nullptr;
+    std::atomic<float>* motionBars_ = nullptr;
+    std::atomic<float>* motionSize_ = nullptr;
+    std::atomic<float>* motionReverse_ = nullptr;
+    /// Rounds of the movement template played so far, from the host's song position.
+    double motionCycles(int numSamples) noexcept;
+    double freeCycles_ = 0.0; // audio thread: for hosts without a song position
+    std::atomic<float> shownAz_{0.0f}, shownEl_{0.0f}, shownDist_{2.0f};
     std::atomic<float>* mute_ = nullptr;
     std::atomic<float>* solo_ = nullptr;
 
