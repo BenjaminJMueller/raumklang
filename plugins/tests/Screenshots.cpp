@@ -94,6 +94,20 @@ int main(int argc, char** argv) {
         ed.reset();
     }
     {
+        // A movement template: the rows for length, extent and direction appear.
+        rkplug::SourceProcessor proc;
+        proc.setCustomName("Gesang");
+        setParam(proc.params, "azimuth", 50.0f);
+        setParam(proc.params, "distance", 3.2f);
+        setParam(proc.params, "motion", 2.0f); // Wirbel
+        proc.params.state.setProperty("view", 0, nullptr);
+        play(proc, 20);
+        std::unique_ptr<juce::AudioProcessorEditor> ed(proc.createEditor());
+        ed->setSize(1100, 680);
+        for (int k = 0; k < 40; ++k) { play(proc, 2); pump(20); }
+        save(*ed, dir.getChildFile("quelle-bewegung.png"));
+    }
+    {
         rkplug::ReturnProcessor proc;
         proc.params.state.setProperty("view", 0, nullptr);
         proc.setChannelLayoutOfBus(false, 0, juce::AudioChannelSet::discreteChannels(12));

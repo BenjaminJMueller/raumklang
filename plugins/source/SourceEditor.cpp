@@ -110,6 +110,7 @@ SourceEditor::~SourceEditor() {
 
 void SourceEditor::buildPage() {
     bindings_.clear();
+    choices_.clear();
     page_.clear();
     routeRow_ = nullptr;
 
@@ -120,6 +121,28 @@ void SourceEditor::buildPage() {
     addSlider("azimuth", tr("Azimut"), kDegree, 1, 0, {});
     addSlider("elevation", tr("Elevation"), kDegree, 1, 0, {});
     addSlider("distance", tr("Abstand"), "m", 2, 0, {});
+
+    page_.add(std::make_unique<rkui::SectionHeader>(
+                  L("Bewegung", "Motion"),
+                  L("Die Quelle bewegt sich selbst um die eingestellte Position, synchron zum Song. Automation ist daf\xc3\xbcr nicht n\xc3\xb6tig, "
+                    "ein Bounce l\xc3\xa4uft genau wie die Wiedergabe.\n\n"
+                    "Dauer: L\xc3\xa4nge einer Runde in Takten. Weite: wie weit die Quelle ihre Position verl\xc3\xa4sst.",
+                    "The source moves by itself around the set position, in time with the song. No automation is needed, "
+                    "and a bounce runs exactly like the playback.\n\n"
+                    "Length: length of one round in bars. Extent: how far the source leaves its position.")),
+              26);
+    addChoice("motion", L("Vorlage", "Template"),
+              {L("Aus", "Off"), L("Kreis", "Circle"), L("Wirbel", "Vortex"), L("Acht", "Figure eight"), L("Pendel", "Pendulum"),
+               L("Auf und ab", "Up and down"), L("Zufall", "Random")},
+              true);
+    if (proc_.moving()) {
+        addChoice("motionBars", L("Dauer", "Length"),
+                  {L("1/4 Takt", "1/4 bar"), L("1/2 Takt", "1/2 bar"), L("1 Takt", "1 bar"), L("2 Takte", "2 bars"), L("4 Takte", "4 bars"),
+                   L("8 Takte", "8 bars"), L("16 Takte", "16 bars"), L("32 Takte", "32 bars")},
+                  false);
+        addSlider("motionSize", L("Weite", "Extent"), "%", 0, 100, {});
+        addChoice("motionReverse", L("Richtung", "Direction"), {L("Links herum", "Anticlockwise"), L("Rechts herum", "Clockwise")}, false);
+    }
 
     page_.add(std::make_unique<rkui::SectionHeader>(tr("Klang")), 26);
     addSlider("gain", tr("Pegel"), "dB", 1, 0, {});
@@ -167,6 +190,22 @@ void SourceEditor::buildPage() {
                   L("Winkel zwischen links und rechts einer Stereospur", "Angle between left and right of a stereo track"));
     }
     page_.relayout();
+}
+
+void SourceEditor::addChoice(const char* id, const juce::String& label, const juce::StringArray& items, bool rebuilds) {
+    auto* prm = proc_.params.getParameter(id);
+    jassert(prm != nullptr);
+    auto* row = page_.add(std::make_unique<rkui::ChoiceRow>(label, items), 32);
+    row->box().setSelectedItemIndex(juce::roundToInt(prm->convertFrom0to1(prm->getValue())), juce::dontSendNotification);
+    row->onChange = [this, prm, rebuilds](int i) {
+        prm->beginChangeGesture();
+        prm->setValueNotifyingHost(prm->convertTo0to1((float)i));
+        prm->endChangeGesture();
+        // The rows below depend on the template: build the page again, but not from inside the box.
+        if (rebuilds)
+            juce::MessageManager::callAsync([safe = juce::Component::SafePointer<SourceEditor>(this)] { if (safe != nullptr) safe->buildPage(); });
+    };
+    choices_.push_back({row, prm, rebuilds});
 }
 
 rkui::ParamSlider& SourceEditor::addSlider(const char* id, const juce::String& label, const juce::String& unit, int decimals,
@@ -264,7 +303,7 @@ void SourceEditor::refreshStage() {
     auto& own = shown_.sources[0];
     own = {};
     own.name = proc_.displayName();
-    own.position = proc_.sourcePosition();
+    own.position = proc_.moving() ? proc_.shownPosition() : proc_.sourcePosition();
     own.spread = proc_.params.getRawParameterValue("spread")->load() * 0.01f;
     std::vector<juce::Colour> colours{ownColour()};
     for (size_t i = 0; i < otherTracks_.size(); ++i) {
@@ -303,6 +342,19 @@ void SourceEditor::ToggleChip::paint(juce::Graphics& g) {
 
 void SourceEditor::timerCallback() {
     for (auto& b : bindings_) b->refresh();
+    // Choices follow automation from the host; a template switched there rebuilds the page.
+    bool rebuild = false;
+    for (auto& c : choices_) {
+        if (c.row->box().isPopupActive()) continue;
+        const int i = juce::roundToInt(c.param->convertFrom0to1(c.param->getValue()));
+        if (c.row->box().getSelectedItemIndex() == i) continue;
+        c.row->box().setSelectedItemIndex(i, juce::dontSendNotification);
+        rebuild = rebuild || c.rebuilds;
+    }
+    if (rebuild) {
+        juce::MessageManager::callAsync([safe = juce::Component::SafePointer<SourceEditor>(this)] { if (safe != nullptr) safe->buildPage(); });
+        return;
+    }
     mute_.setOn(proc_.params.getRawParameterValue("mute")->load() >= 0.5f);
     solo_.setOn(proc_.params.getRawParameterValue("solo")->load() >= 0.5f);
     if (routeRow_ != nullptr && !routeRow_->box().isPopupActive()) {

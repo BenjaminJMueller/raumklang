@@ -164,6 +164,53 @@ TrackParams TrackParams::sanitized() const noexcept {
     return r;
 }
 
+void applyTrackMotion(TrackParams& p, TrackMotion kind, double cycles, float size, bool reverse) noexcept {
+    if (kind <= TrackMotion::Off || kind >= TrackMotion::Count || !std::isfinite(cycles)) return;
+    if (!std::isfinite(size)) size = 1.0f;
+    size = std::clamp(size, 0.0f, 2.0f);
+    constexpr double kTwoPi = 6.283185307179586;
+    // Only the fraction matters for the periodic templates; it stays exact for any song length.
+    const double turn = (reverse ? -1.0 : 1.0) * (cycles - std::floor(cycles));
+    const float th = static_cast<float>(kTwoPi * turn);
+    float az = p.azimuthDeg, el = p.elevationDeg, dist = p.distance;
+    switch (kind) {
+    case TrackMotion::Circle: // once around the listener per round, at the set distance and height
+        az += static_cast<float>(360.0 * turn);
+        break;
+    case TrackMotion::Vortex: {
+        // Four turns per round while the source comes in and goes out again: at half the
+        // round it is at 30 % of its distance (with size 1).
+        az += static_cast<float>(4.0 * 360.0 * turn);
+        dist *= 1.0f - 0.7f * std::min(size, 1.0f) * (0.5f - 0.5f * std::cos(th));
+        break;
+    }
+    case TrackMotion::Figure8: // a lying eight: 70 degrees to either side, nearer and further on the way
+        az += 70.0f * size * std::sin(th);
+        dist *= 1.0f + 0.35f * std::min(size, 1.0f) * std::sin(2.0f * th);
+        break;
+    case TrackMotion::Pendulum: // swings 60 degrees to either side
+        az += 60.0f * size * std::sin(th);
+        break;
+    case TrackMotion::UpDown: // rises to 60 degrees above the set height and comes back
+        el += 30.0f * size * (1.0f - std::cos(th));
+        break;
+    case TrackMotion::Wander: {
+        // A slow drift from sines whose periods do not line up. It uses the whole count of
+        // rounds, so it does not repeat with every round (but still depends on nothing else).
+        const float t = static_cast<float>(kTwoPi * (reverse ? -1.0 : 1.0) * std::fmod(cycles, 1000.0));
+        az += size * (70.0f * std::sin(0.73f * t) + 35.0f * std::sin(1.37f * t));
+        el += size * 12.0f * std::sin(0.53f * t) * std::sin(0.53f * t);
+        dist *= 1.0f + 0.25f * std::min(size, 1.0f) * std::sin(0.91f * t);
+        break;
+    }
+    case TrackMotion::Off:
+    case TrackMotion::Count: break;
+    }
+    p.azimuthDeg = wrapDegrees(az);
+    p.elevationDeg = std::clamp(el, -90.0f, 90.0f);
+    p.distance = std::max(0.05f, dist);
+}
+
 void applyTrack(Engine& engine, int first, int inputBase, int channels, const TrackParams& raw, bool active) noexcept {
     const TrackParams p = raw.sanitized();
     channels = std::clamp(channels, 1, 2);

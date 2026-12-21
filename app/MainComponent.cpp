@@ -2039,6 +2039,7 @@ public:
         g.setColour(p.lineStrong);
         g.drawRoundedRectangle(c.reduced(0.25f), 14.0f, 0.75f);
         auto r = c.reduced(24.0f, 22.0f);
+        g.setOpacity(1.0f); // drawImage takes the alpha of the current colour, here the translucent outline
         g.drawImage(icon_, r.removeFromTop(96.0f).withSizeKeepingCentre(96.0f, 96.0f), juce::RectanglePlacement::centred);
         r.removeFromTop(12.0f);
         g.setColour(p.text);
@@ -2223,17 +2224,23 @@ void MainComponent::openProject() {
     chooser_ = std::make_unique<juce::FileChooser>(tr("Öffnen …"), rkui::appDataFolder(), "*.raumklang");
     chooser_->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [this](const juce::FileChooser& fc) {
         const juce::File f = fc.getResult();
-        if (f == juce::File()) return;
-        rkui::Scene s;
-        if (f.getSize() < 16 * 1024 * 1024 && rkui::sceneFromJson(f.loadFileAsString(), s)) {
-            if (s.name.isEmpty()) s.name = f.getFileNameWithoutExtension();
-            projectFile_ = f;
-            loadScene(s, true);
-        } else {
-            juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon, "Raumklang",
-                                                   u8("Die Datei ist kein Raumklang-Projekt oder besch\xc3\xa4" "digt."));
-        }
+        if (f != juce::File()) openProjectFile(f);
     });
+}
+
+// Also called when the Finder opens a .raumklang file (double click, "Öffnen mit").
+void MainComponent::openProjectFile(const juce::File& f) {
+    rkui::Scene s;
+    if (f.existsAsFile() && f.getSize() < 16 * 1024 * 1024 && rkui::sceneFromJson(f.loadFileAsString(), s)) {
+        saveNow(); // keeps unsaved changes of the project that was open until now
+        if (s.name.isEmpty()) s.name = f.getFileNameWithoutExtension();
+        intro_.reset();
+        projectFile_ = f;
+        loadScene(s, true);
+    } else {
+        juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon, "Raumklang",
+                                               u8("Die Datei ist kein Raumklang-Projekt oder besch\xc3\xa4" "digt."));
+    }
 }
 
 void MainComponent::saveProjectAs() {

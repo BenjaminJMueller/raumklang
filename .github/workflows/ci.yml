@@ -169,6 +169,10 @@ jobs:
             --entitlements packaging/signing/Raumklang.entitlements dist/Raumklang.app
           codesign --verify --deep --strict --verbose=2 dist/Raumklang.app
           codesign -d --entitlements - --xml dist/Raumklang.app | grep -q audio-input
+          # .raumklang files: own icon in the Finder, opened with Raumklang.
+          test -f dist/Raumklang.app/Contents/Resources/document.icns
+          plutil -extract UTExportedTypeDeclarations.0.UTTypeIdentifier raw dist/Raumklang.app/Contents/Info.plist | grep -qx io.github.benjaminjmueller.raumklang.project
+          plutil -extract CFBundleDocumentTypes.0.LSHandlerRank raw dist/Raumklang.app/Contents/Info.plist | grep -qx Owner
       - name: Screenshots (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
