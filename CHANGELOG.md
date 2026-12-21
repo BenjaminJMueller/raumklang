@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+- macOS: Projektdateien (.raumklang) haben im Finder ein eigenes Symbol, ein Blatt mit dem App-Symbol, und öffnen sich per Doppelklick in Raumklang. Läuft die App schon, lädt sie das Projekt im offenen Fenster.
+- Über Raumklang: Das App-Symbol erscheint deckend. Bisher übernahm es die Transparenz der Rahmenlinie.
 - Raumklang Quelle öffnet mit der Ansicht „Oben“. Bestehende Instanzen behalten ihre gespeicherte Ansicht.
 - macOS: Nach einem Update startet Raumklang wieder von selbst. Bisher lief das Skript nach dem Beenden gar nicht an, deshalb fehlten auch die neuen Plugins. Es startet jetzt ohne nohup, wartet nach dem Beenden kurz, meldet die neue App beim System an, prüft, ob sie läuft, und versucht es sonst erneut. Jeder Schritt steht in Update.log.
 - Aufnahme in der App: Der rote Knopf oben rechts nimmt die Lautsprechersignale auf, nach Kompressor und Limiter, als WAV mit 32 Bit Gleitkomma. Wahlweise entsteht eine Mehrkanal-Datei oder eine Monodatei je Lautsprecher, bei Kopfhörer-Ausgabe eine Stereodatei mit dem binauralen Signal. Format und Ordner stehen unter Ausgabe, Aufnahme. Das Return-Plugin ist dafür nicht mehr nötig.

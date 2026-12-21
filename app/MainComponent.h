@@ -37,6 +37,8 @@ public:
 
     /// Called on quit: writes the autosave immediately.
     void saveNow();
+    /// Loads a .raumklang project, e.g. one that the Finder opens with the app.
+    void openProjectFile(const juce::File& f);
     /// App settings (window position, audio device, language). Message thread.
     juce::PropertiesFile& settings() { return *settings_; }
 
