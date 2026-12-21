@@ -29,7 +29,7 @@ bool german() { return rkui::language() == rkui::Language::German; }
 // First-run onboarding in three short pages: what Raumklang does (a small live scene with the
 // app's own sound particles), the four areas of the app, then how to start.
 // It can be opened again from the help menu. Everything on the card is drawn and animated
-// here, buttons included, so that hovering, pressing and changing pages move softly.
+// here, buttons included, so that hovering, pressing and changing pages move softly. The buttons keep the app's shape.
 // ---------------------------------------------------------------------------
 class IntroOverlay : public juce::Component, private juce::Timer {
 public:
@@ -207,11 +207,11 @@ private:
         return {x0 + (float)i * (w + gap), (kHeroH - hgt) * 0.5f, w, hgt};
     }
     static juce::Rectangle<float> zone(int z) {
-        const float fy = (float)(kCardH - kFootH) + (kFootH - 38.0f) * 0.5f - 2.0f;
+        const float fy = (float)(kCardH - kFootH) + (kFootH - 34.0f) * 0.5f - 2.0f;
         switch (z) {
-        case Skip: return {kCardW - 16.0f - 124.0f, 14.0f, 124.0f, 30.0f};
-        case Back: return {20.0f, fy, 108.0f, 38.0f};
-        case Next: return {kCardW - 20.0f - 128.0f, fy, 128.0f, 38.0f};
+        case Skip: return {kCardW - 14.0f - 116.0f, 14.0f, 116.0f, 30.0f};
+        case Back: return {20.0f, fy, 104.0f, 34.0f};
+        case Next: return {kCardW - 20.0f - 118.0f, fy, 118.0f, 34.0f};
         case Tile0: return tile(0);
         case Tile1: return tile(1);
         default: return {};
@@ -277,37 +277,31 @@ private:
             g.drawText(text, juce::Rectangle<float>(x, r.getY(), tw + 2.0f, r.getHeight()), juce::Justification::centredLeft, false);
             if (arrow > 0.0f) chevron(g, {x + tw + aw - 3.0f + push, r.getCentreY()}, 4.5f, true, colour);
         };
+        // The buttons have the shape and colours of the app's own (LookAndFeel::drawButtonBackground):
+        // 6 px corners, accent fill for the main one, a quiet face for the others.
+        constexpr float kCorner = 6.0f;
         if (zoneActive(Next)) {
-            // The main button: a glowing pill whose arrow moves forward under the mouse.
             const float hv = glow_[Next];
-            const bool pressed = down_ == Next;
-            auto r = zone(Next).translated(0.0f, pressed ? 1.0f : -1.0f * hv);
-            for (int k = 3; k >= 1; --k) {
-                g.setColour(p.accent.withAlpha((0.07f + 0.07f * hv) * (pressed ? 0.5f : 1.0f)));
-                g.fillRoundedRectangle(r.translated(0.0f, 3.0f).expanded(2.5f * (float)k, 2.0f * (float)k), r.getHeight() * 0.5f + 2.5f * (float)k);
-            }
-            const auto base = pressed ? p.accent.darker(0.12f) : p.accent;
-            g.setGradientFill(juce::ColourGradient(base.brighter(0.22f + 0.16f * hv), 0.0f, r.getY(), base, 0.0f, r.getBottom(), false));
-            g.fillRoundedRectangle(r, r.getHeight() * 0.5f);
-            g.setColour(juce::Colours::white.withAlpha(0.16f));
-            g.drawRoundedRectangle(r.reduced(0.5f), r.getHeight() * 0.5f, 1.0f);
-            label(tr("Weiter"), rkui::uiFont(14.5f, true), r, p.onAccent, 1.0f, 3.0f * hv);
+            const auto r = zone(Next);
+            g.setColour(down_ == Next ? p.accent.darker(0.12f) : p.accent.brighter(0.10f * hv));
+            g.fillRoundedRectangle(r, kCorner);
+            label(tr("Weiter"), rkui::uiFont(13.5f), r, p.onAccent, 1.0f, 3.0f * hv);
         }
         if (zoneActive(Back)) {
             const float hv = glow_[Back];
-            const auto r = zone(Back).translated(0.0f, down_ == Back ? 1.0f : 0.0f);
-            g.setColour(p.text.withAlpha(0.03f + 0.06f * hv));
-            g.fillRoundedRectangle(r, r.getHeight() * 0.5f);
-            g.setColour(p.lineStrong.interpolatedWith(p.text3, hv));
-            g.drawRoundedRectangle(r.reduced(0.5f), r.getHeight() * 0.5f, 1.0f);
-            label(tr("Zurück"), rkui::uiFont(14.0f), r, p.text2.interpolatedWith(p.text, hv), -1.0f, 3.0f * hv);
+            const auto r = zone(Back);
+            g.setColour(down_ == Back ? p.btnFace.darker(0.12f) : p.btnFace.brighter(0.08f * hv));
+            g.fillRoundedRectangle(r, kCorner);
+            g.setColour(p.line);
+            g.drawRoundedRectangle(r.reduced(0.5f), kCorner, 0.75f);
+            label(tr("Zurück"), rkui::uiFont(13.5f), r, p.text, -1.0f, 3.0f * hv);
         }
         if (zoneActive(Skip)) {
             const float hv = glow_[Skip];
             const auto r = zone(Skip);
-            g.setColour(p.text.withAlpha(0.04f + 0.07f * hv));
-            g.fillRoundedRectangle(r, r.getHeight() * 0.5f);
-            label(tr("Überspringen"), rkui::uiFont(12.5f), r, p.text2.interpolatedWith(p.text, hv), 0.0f, 0.0f);
+            g.setColour(down_ == Skip ? p.select : p.hover.withMultipliedAlpha(hv));
+            g.fillRoundedRectangle(r, kCorner);
+            label(tr("Überspringen"), rkui::uiFont(13.5f), r, p.text2.interpolatedWith(p.text, hv), 0.0f, 0.0f);
         }
     }
 
@@ -527,6 +521,7 @@ private:
 // ---------------------------------------------------------------------------
 
 namespace {
+constexpr int kIntroVersion = 2; // raise to show the introduction once more after an update
 constexpr int kTopBar = 52;
 constexpr int kSidebar = 240;
 constexpr int kInspector = 350;
@@ -701,6 +696,8 @@ MainComponent::MainComponent()
     rkui::Scene restored;
     if (autosave.existsAsFile() && rkui::sceneFromJson(autosave.loadFileAsString(), restored)) {
         loadScene(restored, true);
+        // After the update that brought a new introduction, show it once over the restored project.
+        if (settings_->getIntValue("introVersion", 0) < kIntroVersion) showIntro(true);
     } else {
         rkui::Scene s;
         loadScene(s, true);
@@ -3015,12 +3012,18 @@ void MainComponent::showIntro(bool keepProject) {
     intro_ = std::make_unique<IntroOverlay>();
     intro_->onDemo = [this] { startDemo(); };
     intro_->onEmpty = [this] { startEmpty(); };
-    if (keepProject)
+    if (keepProject) {
+        // Over an existing project the two ways to start ask before they replace it.
+        intro_->onDemo = [this] { confirmReplaceProject([this] { projectFile_ = juce::File(); startDemo(); }); };
+        intro_->onEmpty = [this] { confirmReplaceProject([this] { projectFile_ = juce::File(); startEmpty(); }); };
         intro_->onSkip = [this] {
             juce::MessageManager::callAsync([sp = juce::Component::SafePointer<MainComponent>(this)] {
                 if (sp != nullptr) sp->intro_.reset();
             });
         };
+    }
+    settings_->setValue("introVersion", kIntroVersion);
+    settings_->saveIfNeeded();
     addAndMakeVisible(*intro_);
     resized();
     // At first start the window is not on screen yet, so take the focus once it is.
