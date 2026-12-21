@@ -498,6 +498,8 @@ MainComponent::MainComponent()
 
     // Keyboard shortcuts go through the command manager, so the macOS menu bar shows them too.
     commands_.registerAllCommandsForTarget(this);
+    // The app opens with the view from above, like the plugins.
+    stage_.setMode(rkui::RoomView::Mode::Top);
     stage_.onModeChanged = [this](rkui::RoomView::Mode) { commands_.commandStatusChanged(); };
     commands_.setFirstCommandTarget(this);
     addKeyListener(commands_.getKeyMappings());
