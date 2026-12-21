@@ -28,7 +28,8 @@ bool german() { return rkui::language() == rkui::Language::German; }
 // ---------------------------------------------------------------------------
 // First-run onboarding in three short pages: what Raumklang does (a small live scene with the
 // app's own sound particles), the four areas of the app, then how to start.
-// It can be opened again from the help menu.
+// It can be opened again from the help menu. Everything on the card is drawn and animated
+// here, buttons included, so that hovering, pressing and changing pages move softly.
 // ---------------------------------------------------------------------------
 class IntroOverlay : public juce::Component, private juce::Timer {
 public:
@@ -36,16 +37,8 @@ public:
     std::function<void()> onSkip; // set when opened from the help menu: skipping keeps the project
 
     IntroOverlay() {
-        skip_ = rkui::makeButton(tr("Überspringen"), false, true);
-        next_ = rkui::makeButton(tr("Weiter"), true);
-        back_ = rkui::makeButton(tr("Zurück"), false, true);
-        skip_->onClick = [this] { skip(); };
-        next_->onClick = [this] { setPage(page_ + 1); };
-        back_->onClick = [this] { setPage(page_ - 1); };
-        for (auto* b : {skip_.get(), next_.get(), back_.get()}) addAndMakeVisible(*b);
-        setPage(0);
         setWantsKeyboardFocus(true);
-        startTimerHz(30);
+        startTimerHz(60);
     }
 
     static constexpr int kPages = 3;
@@ -57,18 +50,12 @@ public:
             slide_ = page_ > old ? 1.0f : -1.0f;
             shownAt_ = now();
         }
-        hover_ = -1;
-        setMouseCursor(juce::MouseCursor::NormalCursor);
-        const bool last = page_ == kPages - 1;
-        skip_->setVisible(!last);
-        next_->setVisible(!last);
-        back_->setVisible(page_ > 0);
-        resized();
+        setHover(zoneAt(lastMouse_));
         repaint();
     }
 
-    static constexpr int kCardW = 720, kCardH = 484, kHeroH = 300, kFootH = 60;
-    static constexpr float kRadius = 16.0f;
+    static constexpr int kCardW = 720, kCardH = 484, kHeroH = 300, kFootH = 64;
+    static constexpr float kRadius = 18.0f;
     /// The card in its own coordinates; cardTransform() places (and on small windows shrinks) it.
     static juce::Rectangle<int> card() { return {0, 0, kCardW, kCardH}; }
     static juce::Rectangle<int> hero() { return {0, 0, kCardW, kHeroH}; }
@@ -82,17 +69,24 @@ public:
 
     void paint(juce::Graphics& g) override {
         const auto& p = rkui::palette();
-        g.fillAll(juce::Colours::black.withAlpha(0.6f));
-        g.addTransform(cardTransform());
+        const double t = now();
+        // The card grows into place when the introduction opens.
+        const float open = easeOut((float)((t - openedAt_) / 0.42));
+        g.fillAll(juce::Colours::black.withAlpha(0.6f * open));
+        const float grow = 0.955f + 0.045f * open;
+        g.addTransform(juce::AffineTransform::scale(grow, grow, kCardW * 0.5f, kCardH * 0.5f).followedBy(cardTransform()));
+        if (open < 1.0f) g.beginTransparencyLayer(open);
+
         const auto c = card().toFloat();
-        g.setColour(juce::Colours::black.withAlpha(0.35f));
-        g.fillRoundedRectangle(c.translated(0, 12).expanded(6), kRadius + 4.0f);
+        for (int k = 3; k >= 1; --k) { // soft shadow below the card
+            g.setColour(juce::Colours::black.withAlpha(0.13f));
+            g.fillRoundedRectangle(c.translated(0.0f, 6.0f + 4.0f * (float)k).expanded(3.0f * (float)k), kRadius + 3.0f * (float)k);
+        }
         g.setColour(p.bar);
         g.fillRoundedRectangle(c, kRadius);
 
         const auto h = hero().toFloat();
-        const double t = now() - created_;
-        const float fade = fadeAt(now());
+        const float fade = easeOut((float)((t - shownAt_) / 0.28));
         {
             juce::Graphics::ScopedSaveState clipped(g);
             juce::Path top;
@@ -100,16 +94,19 @@ public:
             g.reduceClipRegion(top);
             g.setColour(p.stage);
             g.fillRect(h);
-            g.setGradientFill(juce::ColourGradient(p.accent.withAlpha(rkui::isDark() ? 0.16f : 0.10f), h.getCentreX(), h.getCentreY(),
-                                                   p.accent.withAlpha(0.0f), h.getCentreX(), h.getY() - 60.0f, true));
+            // A slowly breathing light behind the scene.
+            const float breath = 0.5f + 0.5f * std::sin((float)(t - openedAt_) * 0.9f);
+            g.setGradientFill(juce::ColourGradient(p.accent.withAlpha((rkui::isDark() ? 0.13f : 0.08f) + 0.05f * breath), h.getCentreX(), h.getCentreY(),
+                                                   p.accent.withAlpha(0.0f), h.getCentreX(), h.getY() - 60.0f - 30.0f * breath, true));
             g.fillRect(h);
             if (fade < 1.0f) {
                 g.beginTransparencyLayer(fade);
-                g.addTransform(juce::AffineTransform::translation(slide_ * (1.0f - fade) * 24.0f, 0.0f));
+                g.addTransform(juce::AffineTransform::translation(slide_ * (1.0f - fade) * 28.0f, 0.0f));
             }
-            if (page_ == 0) paintScene(g, hero(), h.getCentre(), 108.0f, 1.0f, t);
-            else if (page_ == 1) paintAreas(g, t);
-            else paintStart(g, t);
+            const float since = (float)(t - juce::jmax(shownAt_, openedAt_));
+            if (page_ == 0) paintScene(g, hero(), h.getCentre(), 108.0f, 1.0f, t - openedAt_, since);
+            else if (page_ == 1) paintAreas(g, since);
+            else paintStart(g, t - openedAt_, since);
             if (fade < 1.0f) g.endTransparencyLayer();
         }
         g.setColour(p.line);
@@ -130,37 +127,16 @@ public:
         sub.setLineSpacing(2.0f);
         juce::TextLayout tl;
         tl.createLayout(sub, text.getWidth());
-        const float block = 34.0f + 6.0f + tl.getHeight();
-        text = text.withSizeKeepingCentre(text.getWidth(), block).translated(0.0f, 2.0f);
+        text = text.withSizeKeepingCentre(text.getWidth(), 34.0f + 6.0f + tl.getHeight()).translated(slide_ * (1.0f - fade) * 14.0f, 4.0f);
         g.setColour(p.text.withMultipliedAlpha(fade));
         g.setFont(rkui::uiFont(25.0f, true));
         g.drawText(tr(titles[page_]), text.removeFromTop(34.0f), juce::Justification::centred);
         text.removeFromTop(6.0f);
         tl.draw(g, text);
 
-        // Footer with page dots.
-        const auto foot = c.withTop(c.getBottom() - (float)kFootH);
-        float dx = foot.getX() + 26.0f;
-        for (int i = 0; i < kPages; ++i) {
-            const bool on = i == page_;
-            g.setColour(on ? p.accent : p.lineStrong);
-            g.fillRoundedRectangle(dx, foot.getCentreY() - 3.0f, on ? 20.0f : 6.0f, 6.0f, 3.0f);
-            dx += on ? 28.0f : 14.0f;
-        }
-    }
-
-    void resized() override {
-        auto foot = card().removeFromBottom(kFootH).reduced(18, 13);
-        if (next_->isVisible()) {
-            next_->setBounds(foot.removeFromRight(110));
-            foot.removeFromRight(8);
-        }
-        back_->setBounds(foot.removeFromRight(100));
-        if (back_->isVisible()) foot.removeFromRight(8);
-        else foot.setRight(back_->getRight());
-        skip_->setBounds(foot.removeFromRight(130));
-        const auto t = cardTransform();
-        for (auto* b : {skip_.get(), next_.get(), back_.get()}) b->setTransform(t);
+        paintDots(g);
+        paintButtons(g);
+        if (open < 1.0f) g.endTransparencyLayer();
     }
 
     bool keyPressed(const juce::KeyPress& k) override {
@@ -179,73 +155,191 @@ public:
         else if (onEmpty) onEmpty();
     }
 
-    void mouseDown(const juce::MouseEvent&) override {} // block clicks to the UI below
-    void mouseMove(const juce::MouseEvent& e) override { setHover(tileAt(e.position)); }
-    void mouseExit(const juce::MouseEvent&) override { setHover(-1); }
+    void mouseMove(const juce::MouseEvent& e) override { lastMouse_ = e.position; setHover(zoneAt(e.position)); }
+    void mouseDrag(const juce::MouseEvent& e) override { mouseMove(e); }
+    void mouseExit(const juce::MouseEvent&) override { lastMouse_ = {-1.0f, -1.0f}; setHover(-1); }
+    void mouseDown(const juce::MouseEvent& e) override { down_ = zoneAt(e.position); } // also blocks clicks to the UI below
     void mouseUp(const juce::MouseEvent& e) override {
-        if (e.mouseWasDraggedSinceMouseDown()) return;
-        const int tile = tileAt(e.position);
-        // The callbacks destroy this overlay, so nothing may follow them.
-        if (tile == 0 && onDemo) onDemo();
-        else if (tile == 1 && onEmpty) onEmpty();
+        const int z = down_;
+        down_ = -1;
+        if (z < 0 || z != zoneAt(e.position)) return;
+        // Skip and the tiles destroy this overlay through their callbacks, so nothing may follow them.
+        if (z == Back) setPage(page_ - 1);
+        else if (z == Next) setPage(page_ + 1);
+        else if (z == Skip) skip();
+        else if (z == Tile0) { if (onDemo) onDemo(); }
+        else if (z == Tile1) { if (onEmpty) onEmpty(); }
     }
 
 private:
+    enum Zone { Skip, Back, Next, Tile0, Tile1, kZones };
+
     static double now() { return juce::Time::getMillisecondCounterHiRes() * 0.001; }
-    float fadeAt(double t) const {
-        if (shownAt_ < 0.0) return 1.0f;
-        const float x = juce::jlimit(0.0f, 1.0f, (float)((t - shownAt_) / 0.28));
+    static float easeOut(float x) {
+        x = juce::jlimit(0.0f, 1.0f, x);
         return 1.0f - (1.0f - x) * (1.0f - x) * (1.0f - x);
+    }
+    /// Like easeOut, but swings a little past the end before settling.
+    static float popIn(float x) {
+        x = juce::jlimit(0.0f, 1.0f, x) - 1.0f;
+        return 1.0f + 2.70158f * x * x * x + 1.70158f * x * x;
     }
 
     void timerCallback() override {
         if (!isShowing()) return;
-        if (fadeAt(now()) < 1.0f || !settled_) {
-            settled_ = fadeAt(now()) >= 1.0f; // one more full repaint once the fade has ended
-            repaint();
-        } else {
-            repaint(hero().toFloat().transformedBy(cardTransform()).getSmallestIntegerContainer());
+        const double t = now();
+        const float dt = (float)juce::jlimit(0.0, 0.1, t - lastTick_);
+        lastTick_ = t;
+        for (int z = 0; z < kZones; ++z) {
+            const float target = hover_ == z ? 1.0f : 0.0f;
+            glow_[z] += juce::jlimit(-1.0f, 1.0f, (target - glow_[z]) * dt * 16.0f + (target > glow_[z] ? 0.004f : -0.004f));
+            glow_[z] = juce::jlimit(0.0f, 1.0f, glow_[z]);
         }
+        pagePos_ += ((float)page_ - pagePos_) * (1.0f - std::exp(-dt * 13.0f));
+        if (t - openedAt_ < 0.5) repaint();
+        else repaint(card().toFloat().expanded(24.0f, 30.0f).transformedBy(cardTransform()).getSmallestIntegerContainer());
     }
 
-    // ---- page 3: the two ways to start, as large tiles ----
+    // ---- hit zones: the three buttons and the two tiles of the last page, in card coordinates ----
     static juce::Rectangle<float> tile(int i) {
         constexpr float w = 300.0f, gap = 18.0f, hgt = 228.0f;
         const float x0 = (kCardW - 2.0f * w - gap) * 0.5f;
         return {x0 + (float)i * (w + gap), (kHeroH - hgt) * 0.5f, w, hgt};
     }
-    int tileAt(juce::Point<float> screen) const {
-        if (page_ != kPages - 1) return -1;
+    static juce::Rectangle<float> zone(int z) {
+        const float fy = (float)(kCardH - kFootH) + (kFootH - 38.0f) * 0.5f - 2.0f;
+        switch (z) {
+        case Skip: return {kCardW - 16.0f - 124.0f, 14.0f, 124.0f, 30.0f};
+        case Back: return {20.0f, fy, 108.0f, 38.0f};
+        case Next: return {kCardW - 20.0f - 128.0f, fy, 128.0f, 38.0f};
+        case Tile0: return tile(0);
+        case Tile1: return tile(1);
+        default: return {};
+        }
+    }
+    bool zoneActive(int z) const {
+        const bool last = page_ == kPages - 1;
+        if (z == Skip || z == Next) return !last;
+        if (z == Back) return page_ > 0;
+        return last;
+    }
+    int zoneAt(juce::Point<float> screen) const {
         const auto pt = screen.transformedBy(cardTransform().inverted());
-        for (int i = 0; i < 2; ++i)
-            if (tile(i).contains(pt)) return i;
+        for (int z = 0; z < kZones; ++z)
+            if (zoneActive(z) && zone(z).contains(pt)) return z;
         return -1;
     }
-    void setHover(int tileIndex) {
-        if (tileIndex == hover_) return;
-        hover_ = tileIndex;
+    void setHover(int z) {
+        if (z == hover_) return;
+        hover_ = z;
         setMouseCursor(hover_ >= 0 ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
-        repaint();
+    }
+
+    static void chevron(juce::Graphics& g, juce::Point<float> c, float size, bool right, juce::Colour colour) {
+        juce::Path a;
+        const float d = right ? 1.0f : -1.0f;
+        a.startNewSubPath(c.x - d * size * 0.5f, c.y - size);
+        a.lineTo(c.x + d * size * 0.5f, c.y);
+        a.lineTo(c.x - d * size * 0.5f, c.y + size);
+        g.setColour(colour);
+        g.strokePath(a, juce::PathStrokeType(1.8f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    }
+
+    void paintDots(juce::Graphics& g) const {
+        const auto& p = rkui::palette();
+        // The long dot glides from page to page.
+        float w[kPages], total = 0.0f;
+        for (int i = 0; i < kPages; ++i) {
+            w[i] = 6.0f + 16.0f * juce::jmax(0.0f, 1.0f - std::abs((float)i - pagePos_));
+            total += w[i] + (i > 0 ? 7.0f : 0.0f);
+        }
+        float x = (kCardW - total) * 0.5f;
+        const float y = zone(Next).getCentreY() - 3.0f;
+        for (int i = 0; i < kPages; ++i) {
+            g.setColour(p.lineStrong.interpolatedWith(p.accent, (w[i] - 6.0f) / 16.0f));
+            g.fillRoundedRectangle(x, y, w[i], 6.0f, 3.0f);
+            x += w[i] + 7.0f;
+        }
+    }
+
+    void paintButtons(juce::Graphics& g) const {
+        const auto& p = rkui::palette();
+        const auto label = [&g](const juce::String& text, const juce::Font& font, juce::Rectangle<float> r, juce::Colour colour, float arrow, float push) {
+            // Text with a small arrow before (arrow < 0) or after it (arrow > 0), centred as one piece.
+            const float tw = juce::GlyphArrangement::getStringWidth(font, text), aw = arrow < 0.0f || arrow > 0.0f ? 15.0f : 0.0f;
+            float x = r.getCentreX() - (tw + aw) * 0.5f;
+            if (arrow < 0.0f) {
+                chevron(g, {x + 3.0f - push, r.getCentreY()}, 4.5f, false, colour);
+                x += aw;
+            }
+            g.setColour(colour);
+            g.setFont(font);
+            g.drawText(text, juce::Rectangle<float>(x, r.getY(), tw + 2.0f, r.getHeight()), juce::Justification::centredLeft, false);
+            if (arrow > 0.0f) chevron(g, {x + tw + aw - 3.0f + push, r.getCentreY()}, 4.5f, true, colour);
+        };
+        if (zoneActive(Next)) {
+            // The main button: a glowing pill whose arrow moves forward under the mouse.
+            const float hv = glow_[Next];
+            const bool pressed = down_ == Next;
+            auto r = zone(Next).translated(0.0f, pressed ? 1.0f : -1.0f * hv);
+            for (int k = 3; k >= 1; --k) {
+                g.setColour(p.accent.withAlpha((0.07f + 0.07f * hv) * (pressed ? 0.5f : 1.0f)));
+                g.fillRoundedRectangle(r.translated(0.0f, 3.0f).expanded(2.5f * (float)k, 2.0f * (float)k), r.getHeight() * 0.5f + 2.5f * (float)k);
+            }
+            const auto base = pressed ? p.accent.darker(0.12f) : p.accent;
+            g.setGradientFill(juce::ColourGradient(base.brighter(0.22f + 0.16f * hv), 0.0f, r.getY(), base, 0.0f, r.getBottom(), false));
+            g.fillRoundedRectangle(r, r.getHeight() * 0.5f);
+            g.setColour(juce::Colours::white.withAlpha(0.16f));
+            g.drawRoundedRectangle(r.reduced(0.5f), r.getHeight() * 0.5f, 1.0f);
+            label(tr("Weiter"), rkui::uiFont(14.5f, true), r, p.onAccent, 1.0f, 3.0f * hv);
+        }
+        if (zoneActive(Back)) {
+            const float hv = glow_[Back];
+            const auto r = zone(Back).translated(0.0f, down_ == Back ? 1.0f : 0.0f);
+            g.setColour(p.text.withAlpha(0.03f + 0.06f * hv));
+            g.fillRoundedRectangle(r, r.getHeight() * 0.5f);
+            g.setColour(p.lineStrong.interpolatedWith(p.text3, hv));
+            g.drawRoundedRectangle(r.reduced(0.5f), r.getHeight() * 0.5f, 1.0f);
+            label(tr("Zurück"), rkui::uiFont(14.0f), r, p.text2.interpolatedWith(p.text, hv), -1.0f, 3.0f * hv);
+        }
+        if (zoneActive(Skip)) {
+            const float hv = glow_[Skip];
+            const auto r = zone(Skip);
+            g.setColour(p.text.withAlpha(0.04f + 0.07f * hv));
+            g.fillRoundedRectangle(r, r.getHeight() * 0.5f);
+            label(tr("Überspringen"), rkui::uiFont(12.5f), r, p.text2.interpolatedWith(p.text, hv), 0.0f, 0.0f);
+        }
     }
 
     /// A ring of eight speakers seen from above with three sources circling in it, drawn with the
     /// same sound particles as the views of the app: the demo scene in small.
-    void paintScene(juce::Graphics& g, juce::Rectangle<int> area, juce::Point<float> c, float rad, float scale, double t) {
+    /// `since` is the time since the scene appeared: speakers come up one by one, then the sources.
+    void paintScene(juce::Graphics& g, juce::Rectangle<int> area, juce::Point<float> c, float rad, float scale, double t, float since) {
         const auto& p = rkui::palette();
         constexpr int kSpeakers = 8;
         constexpr float twoPi = juce::MathConstants<float>::twoPi;
         const float spacing = twoPi / (float)kSpeakers;
         const auto onCircle = [c](float angle, float r) { return c + juce::Point<float>(std::sin(angle), -std::cos(angle)) * r; };
 
-        g.setColour(p.line);
-        g.drawEllipse(c.x - rad, c.y - rad, 2.0f * rad, 2.0f * rad, 1.0f);
-        g.drawEllipse(c.x - rad * 0.5f, c.y - rad * 0.5f, rad, rad, 1.0f);
+        const float ringIn = easeOut(since / 0.5f);
+        g.setColour(p.line.withMultipliedAlpha(ringIn));
+        const float r1 = rad * (0.85f + 0.15f * ringIn), r2 = rad * 0.5f * ringIn;
+        g.drawEllipse(c.x - r1, c.y - r1, 2.0f * r1, 2.0f * r1, 1.0f);
+        g.drawEllipse(c.x - r2, c.y - r2, 2.0f * r2, 2.0f * r2, 1.0f);
+        // A slow ripple from the listening position.
+        for (int k = 0; k < 2; ++k) {
+            const float f = (float)std::fmod(t / 3.2 + 0.5 * k, 1.0), rr = rad * 0.5f * f;
+            g.setColour(p.accent.withAlpha(0.22f * (1.0f - f) * ringIn));
+            g.drawEllipse(c.x - rr, c.y - rr, 2.0f * rr, 2.0f * rr, 1.2f);
+        }
 
         struct Orbit { float radius, speed, phase; };
         static constexpr Orbit orbits[] = {{0.64f, 0.50f, 0.6f}, {0.86f, -0.34f, 2.7f}, {0.40f, 0.23f, 4.5f}};
         float level[kSpeakers] = {};
         juce::Point<float> sources[3];
+        float sourceIn[3];
         for (int s = 0; s < 3; ++s) {
+            sourceIn[s] = juce::jlimit(0.0f, 1.0f, (since - 0.35f - 0.12f * (float)s) / 0.4f);
             const float az = orbits[s].phase + orbits[s].speed * (float)t;
             sources[s] = onCircle(az, rad * orbits[s].radius);
             for (int i = 0; i < kSpeakers; ++i) {
@@ -253,28 +347,55 @@ private:
                 const float d = std::abs(std::remainder(az - ((float)i + 0.5f) * spacing, twoPi));
                 if (d >= spacing) continue;
                 const float gain = std::cos(d / spacing * juce::MathConstants<float>::halfPi);
-                level[i] += gain * gain;
+                const float energy = gain * gain * sourceIn[s];
+                level[i] += energy;
                 rkui::drawSoundParticles(batch_, sources[s], onCircle(((float)i + 0.5f) * spacing, rad - 10.0f * scale),
-                                         rkui::itemColour(s), gain * gain, (uint32_t)(s * 16 + i + 1), t, 0.0f, scale);
+                                         rkui::itemColour(s), energy, (uint32_t)(s * 16 + i + 1), t, 0.0f, scale);
             }
         }
         batch_.draw(g, area);
 
         for (int i = 0; i < kSpeakers; ++i) {
             const float a = ((float)i + 0.5f) * spacing;
+            const float lv = juce::jmin(1.0f, level[i]);
+            const auto pos = onCircle(a, rad);
+            // Playing speakers send small wave fronts towards the middle.
+            for (int k = 0; k < 2 && lv > 0.03f; ++k) {
+                const float f = (float)std::fmod(t * 0.9 + 0.5 * k + 0.13 * i, 1.0);
+                juce::Path wave;
+                const float wr = (9.0f + 15.0f * f) * scale;
+                wave.addCentredArc(pos.x, pos.y, wr, wr, 0.0f, a + juce::MathConstants<float>::pi - 0.55f, a + juce::MathConstants<float>::pi + 0.55f, true);
+                g.setColour(p.text.withAlpha(0.5f * lv * (1.0f - f)));
+                g.strokePath(wave, juce::PathStrokeType(1.3f * scale, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+            }
+            const float size = scale * popIn((since - 0.04f * (float)i) / 0.3f) * (1.0f + 0.22f * lv);
             juce::Path box;
-            box.addRoundedRectangle(-8.0f * scale, -5.5f * scale, 16.0f * scale, 11.0f * scale, 3.0f * scale);
-            g.setColour(p.text3.interpolatedWith(p.text, juce::jmin(1.0f, level[i])));
-            g.fillPath(box, juce::AffineTransform::rotation(a).translated(onCircle(a, rad)));
+            box.addRoundedRectangle(-8.0f * size, -5.5f * size, 16.0f * size, 11.0f * size, 3.0f * size);
+            g.setColour(p.text3.interpolatedWith(p.text, lv));
+            g.fillPath(box, juce::AffineTransform::rotation(a).translated(pos));
         }
-        g.setColour(p.text3);
+        g.setColour(p.text3.withMultipliedAlpha(ringIn));
         g.fillEllipse(juce::Rectangle<float>(9.0f * scale, 9.0f * scale).withCentre(c));
-        for (int s = 0; s < 3; ++s)
-            rkui::drawNumberBadge(g, juce::Rectangle<float>(20.0f * scale, 20.0f * scale).withCentre(sources[s]), s + 1, rkui::itemColour(s));
+        for (int s = 0; s < 3; ++s) {
+            const float size = 20.0f * scale * popIn(sourceIn[s]);
+            if (size > 1.0f) rkui::drawNumberBadge(g, juce::Rectangle<float>(size, size).withCentre(sources[s]), s + 1, rkui::itemColour(s));
+        }
+    }
+
+    /// Draws one card or tile rising into place, `delay` seconds after its page appeared.
+    template <typename Fn>
+    static void rising(juce::Graphics& g, float since, float delay, Fn&& draw) {
+        const float e = easeOut((since - delay) / 0.26f);
+        if (e <= 0.0f) return;
+        juce::Graphics::ScopedSaveState state(g);
+        g.addTransform(juce::AffineTransform::translation(0.0f, (1.0f - e) * 18.0f));
+        if (e < 1.0f) g.beginTransparencyLayer(e);
+        draw();
+        if (e < 1.0f) g.endTransparencyLayer();
     }
 
     /// Page 2: the four areas in the order of the bar at the top, lighting up one after the other.
-    void paintAreas(juce::Graphics& g, double t) const {
+    void paintAreas(juce::Graphics& g, float since) const {
         const auto& p = rkui::palette();
         struct Area { rkui::Icon icon; const char* name; const char* text; };
         static const Area areas[] = {
@@ -284,98 +405,123 @@ private:
             {rkui::Icon::Output, "Ausgabe", "Audiogerät wählen"},
         };
         constexpr float w = 148.0f, gap = 14.0f, hgt = 160.0f;
-        const float x0 = (kCardW - 4.0f * w - 3.0f * gap) * 0.5f;
-        const double beat = std::fmod(t / 1.8, 4.0);
+        const float x0 = (kCardW - 4.0f * w - 3.0f * gap) * 0.5f, y0 = (kHeroH - hgt) * 0.5f;
+        const double beat = std::fmod(juce::jmax(0.0, (double)since - 0.5) / 1.5, 4.0);
         for (int i = 0; i < 4; ++i) {
-            const float lit = (int)beat == i ? std::sin((float)(beat - std::floor(beat)) * juce::MathConstants<float>::pi) : 0.0f;
-            const juce::Rectangle<float> r(x0 + (float)i * (w + gap), (kHeroH - hgt) * 0.5f, w, hgt);
-            g.setColour(p.bar);
-            g.fillRoundedRectangle(r, 14.0f);
-            g.setColour(p.lineStrong.interpolatedWith(p.accent, lit));
-            g.drawRoundedRectangle(r.reduced(0.5f), 14.0f, 1.0f + 0.5f * lit);
-            auto in = r.reduced(10.0f, 20.0f);
-            const auto ic = in.removeFromTop(52.0f).withSizeKeepingCentre(52.0f, 52.0f);
-            g.setColour(p.accentSoft.interpolatedWith(p.accent, lit));
-            g.fillRoundedRectangle(ic, 13.0f);
-            rkui::drawIcon(g, areas[i].icon, ic.withSizeKeepingCentre(26.0f, 26.0f), p.accent.interpolatedWith(p.onAccent, lit), 1.6f);
-            in.removeFromTop(14.0f);
-            g.setColour(p.text);
-            g.setFont(rkui::uiFont(15.5f, true));
-            g.drawText(tr(areas[i].name), in.removeFromTop(22.0f), juce::Justification::centred);
-            in.removeFromTop(4.0f);
-            juce::AttributedString a;
-            a.append(tr(areas[i].text), rkui::uiFont(12.5f), p.text2);
-            a.setJustification(juce::Justification::horizontallyCentred);
-            juce::TextLayout tl;
-            tl.createLayout(a, in.getWidth());
-            tl.draw(g, in);
+            const float lit = since > 0.5f && (int)beat == i ? std::sin((float)(beat - std::floor(beat)) * juce::MathConstants<float>::pi) : 0.0f;
+            rising(g, since, 0.045f * (float)i, [&] {
+                const juce::Rectangle<float> r(x0 + (float)i * (w + gap), y0 - 4.0f * lit, w, hgt);
+                g.setColour(juce::Colours::black.withAlpha(0.18f * lit));
+                g.fillRoundedRectangle(r.translated(0.0f, 8.0f).reduced(6.0f, 0.0f), 14.0f);
+                g.setGradientFill(juce::ColourGradient(p.bar.brighter(rkui::isDark() ? 0.07f : 0.0f), 0.0f, r.getY(), p.bar, 0.0f, r.getBottom(), false));
+                g.fillRoundedRectangle(r, 14.0f);
+                g.setColour(p.lineStrong.interpolatedWith(p.accent, lit));
+                g.drawRoundedRectangle(r.reduced(0.5f), 14.0f, 1.0f + 0.5f * lit);
+                auto in = r.reduced(10.0f, 20.0f);
+                const float is = 52.0f * (1.0f + 0.08f * lit);
+                const auto ic = in.removeFromTop(52.0f).withSizeKeepingCentre(is, is);
+                g.setColour(p.accent.withAlpha(0.35f * lit));
+                g.fillRoundedRectangle(ic.expanded(4.0f * lit), 13.0f + 4.0f * lit);
+                g.setColour(p.accentSoft.interpolatedWith(p.accent, lit));
+                g.fillRoundedRectangle(ic, 13.0f);
+                rkui::drawIcon(g, areas[i].icon, ic.withSizeKeepingCentre(26.0f, 26.0f), p.accent.interpolatedWith(p.onAccent, lit), 1.6f);
+                in.removeFromTop(14.0f);
+                g.setColour(p.text);
+                g.setFont(rkui::uiFont(15.5f, true));
+                g.drawText(tr(areas[i].name), in.removeFromTop(22.0f), juce::Justification::centred);
+                in.removeFromTop(4.0f);
+                juce::AttributedString a;
+                a.append(tr(areas[i].text), rkui::uiFont(12.5f), p.text2);
+                a.setJustification(juce::Justification::horizontallyCentred);
+                juce::TextLayout tl;
+                tl.createLayout(a, in.getWidth());
+                tl.draw(g, in);
+            });
+            // An arrow in the gap points on to the next area.
+            if (i < 3) chevron(g, {x0 + (float)(i + 1) * (w + gap) - gap * 0.5f, y0 + hgt * 0.5f}, 3.5f, true, p.text3.withMultipliedAlpha(easeOut((since - 0.3f) / 0.3f)));
         }
     }
 
-    void paintStart(juce::Graphics& g, double t) {
+    /// Page 3: the two ways to start, as large tiles that lift under the mouse.
+    void paintStart(juce::Graphics& g, double t, float since) {
         const auto& p = rkui::palette();
         static const char* const names[] = {"Demo anhören", "Eigener Aufbau"};
-        static const char* const texts[] = {"Drei Testklänge kreisen im Ring.", "Vorlage wählen oder frei aufstellen."};
+        static const char* const texts[] = {"Klicks, Rauschen und ein Ton im Ring.", "Vorlage wählen oder frei aufstellen."};
         for (int i = 0; i < 2; ++i) {
-            const auto r = tile(i);
-            const bool over = hover_ == i;
-            g.setColour(over ? p.bar.brighter(rkui::isDark() ? 0.06f : 0.0f) : p.bar);
-            g.fillRoundedRectangle(r, 14.0f);
-            g.setColour(over ? p.accent : p.lineStrong);
-            g.drawRoundedRectangle(r.reduced(0.5f), 14.0f, over ? 1.75f : 1.0f);
-            auto in = r.reduced(14.0f);
-            auto label = in.removeFromBottom(48.0f);
-            if (i == 0) {
-                juce::Graphics::ScopedSaveState clipped(g);
-                g.reduceClipRegion(in.toNearestInt());
-                paintScene(g, in.toNearestInt(), in.getCentre(), 58.0f, 0.62f, t);
-            } else {
-                paintTemplates(g, in);
-            }
-            g.setColour(p.text);
-            g.setFont(rkui::uiFont(15.5f, true));
-            g.drawText(tr(names[i]), label.removeFromTop(22.0f), juce::Justification::centred);
-            g.setColour(p.text2);
-            g.setFont(rkui::uiFont(12.5f));
-            g.drawText(tr(texts[i]), label.removeFromTop(22.0f), juce::Justification::centred);
+            rising(g, since, 0.07f * (float)i, [&] {
+                const float hv = glow_[Tile0 + i];
+                const auto r = tile(i).translated(0.0f, down_ == Tile0 + i ? 0.0f : -4.0f * hv);
+                for (int k = 2; k >= 1; --k) {
+                    g.setColour(juce::Colours::black.withAlpha(0.14f * hv));
+                    g.fillRoundedRectangle(r.translated(0.0f, 5.0f * (float)k).reduced(4.0f, 0.0f), 16.0f);
+                }
+                g.setGradientFill(juce::ColourGradient(p.bar.brighter(rkui::isDark() ? 0.07f + 0.05f * hv : 0.0f), 0.0f, r.getY(), p.bar, 0.0f, r.getBottom(), false));
+                g.fillRoundedRectangle(r, 16.0f);
+                g.setColour(p.lineStrong.interpolatedWith(p.accent, hv));
+                g.drawRoundedRectangle(r.reduced(0.5f), 16.0f, 1.0f + 0.75f * hv);
+                auto in = r.reduced(14.0f);
+                auto label = in.removeFromBottom(48.0f);
+                if (i == 0) {
+                    juce::Graphics::ScopedSaveState clipped(g);
+                    g.reduceClipRegion(in.toNearestInt());
+                    paintScene(g, in.toNearestInt(), in.getCentre(), 58.0f, 0.62f, t, 10.0f);
+                } else {
+                    paintTemplates(g, in, t);
+                }
+                const auto font = rkui::uiFont(15.5f, true);
+                const juce::String name = tr(names[i]);
+                const float tw = juce::GlyphArrangement::getStringWidth(font, name);
+                auto line = label.removeFromTop(22.0f);
+                g.setColour(p.text);
+                g.setFont(font);
+                g.drawText(name, line.translated(-7.0f * hv, 0.0f), juce::Justification::centred);
+                chevron(g, {line.getCentreX() + tw * 0.5f + 2.0f + 5.0f * hv, line.getCentreY() + 0.5f}, 4.0f, true, p.accent.withAlpha(hv));
+                g.setColour(p.text2);
+                g.setFont(rkui::uiFont(12.5f));
+                g.drawText(tr(texts[i]), label.removeFromTop(22.0f), juce::Justification::centred);
+            });
         }
     }
 
-    /// Three speaker layouts from above: stereo pair, ring and dome.
-    static void paintTemplates(juce::Graphics& g, juce::Rectangle<float> r) {
+    /// Three speaker layouts from above: stereo pair, ring and dome, lighting up in turn.
+    static void paintTemplates(juce::Graphics& g, juce::Rectangle<float> r, double t) {
         const auto& p = rkui::palette();
         constexpr float twoPi = juce::MathConstants<float>::twoPi;
-        const float w = r.getWidth() / 3.0f, rad = 30.0f;
+        const float w = r.getWidth() / 3.0f;
+        const double beat = std::fmod(t / 1.3, 3.0);
         for (int k = 0; k < 3; ++k) {
+            const float lit = (int)beat == k ? std::sin((float)(beat - std::floor(beat)) * juce::MathConstants<float>::pi) : 0.0f;
+            const float rad = 30.0f + 2.5f * lit;
             const auto c = r.withWidth(w).translated((float)k * w, 0.0f).getCentre();
-            const auto speaker = [&](float angle, float radius, juce::Colour colour) {
+            const auto speaker = [&](float angle, float radius, float size) {
                 juce::Path box;
-                box.addRoundedRectangle(-5.0f, -3.5f, 10.0f, 7.0f, 2.0f);
-                g.setColour(colour);
+                size *= 1.0f + 0.2f * lit;
+                box.addRoundedRectangle(-5.0f * size, -3.5f * size, 10.0f * size, 7.0f * size, 2.0f * size);
+                g.setColour(p.text2.interpolatedWith(p.accent, lit));
                 g.fillPath(box, juce::AffineTransform::rotation(angle).translated(c.x + std::sin(angle) * radius, c.y - std::cos(angle) * radius));
             };
-            g.setColour(p.line);
+            g.setColour(p.line.interpolatedWith(p.accent.withAlpha(0.5f), lit));
             g.drawEllipse(c.x - rad, c.y - rad, 2.0f * rad, 2.0f * rad, 1.0f);
             if (k == 0) {
-                speaker(-twoPi / 12.0f, rad, p.text2);
-                speaker(twoPi / 12.0f, rad, p.text2);
+                speaker(-twoPi / 12.0f, rad, 1.0f);
+                speaker(twoPi / 12.0f, rad, 1.0f);
             } else {
-                for (int i = 0; i < 8; ++i) speaker(((float)i + 0.5f) * twoPi / 8.0f, rad, p.text2);
+                for (int i = 0; i < 8; ++i) speaker(((float)i + 0.5f) * twoPi / 8.0f, rad, 1.0f);
                 if (k == 2)
-                    for (int i = 0; i < 4; ++i) speaker((float)i * twoPi / 4.0f, rad * 0.45f, p.accent);
+                    for (int i = 0; i < 4; ++i) speaker((float)i * twoPi / 4.0f, rad * 0.45f, 0.8f);
             }
             g.setColour(p.text3);
             g.fillEllipse(juce::Rectangle<float>(5.0f, 5.0f).withCentre(c));
         }
     }
 
-    int page_ = 0, hover_ = -1;
-    float slide_ = 1.0f;
-    double shownAt_ = -1.0;
-    const double created_ = now(); // the scene starts with its sources well apart
-    bool settled_ = true;
+    int page_ = 0, hover_ = -1, down_ = -1;
+    float slide_ = 1.0f, pagePos_ = 0.0f;
+    float glow_[kZones] = {}; // how far each zone has faded into its hover look
+    juce::Point<float> lastMouse_{-1.0f, -1.0f};
+    const double openedAt_ = now();
+    double shownAt_ = -1.0, lastTick_ = now();
     rkui::ParticleBatch batch_;
-    std::unique_ptr<juce::TextButton> skip_, next_, back_;
 };
 
 // ---------------------------------------------------------------------------

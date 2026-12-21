@@ -170,7 +170,7 @@ const std::map<std::string, const char*>& english() {
         {"Womit möchtest du beginnen?", "Where would you like to start?"},
         {"Ohne Mehrkanal-Interface läuft die Demo über Kopfhörer.", "Without a multichannel interface, the demo plays on headphones."},
         {"Demo anhören", "Listen to the demo"},
-        {"Drei Testklänge kreisen im Ring.", "Three test sounds circle in the ring."},
+        {"Klicks, Rauschen und ein Ton im Ring.", "Clicks, noise and a tone in the ring."},
         {"Eigener Aufbau", "Your own setup"},
         {"Vorlage wählen oder frei aufstellen.", "Pick a template or place speakers freely."},
         {"Eine Quelle ist ein Eingang des Audio-Interfaces oder ein Testklang. Spuren aus der DAW kommen über das Plugin „Raumklang Quelle“.", "A source is an input of the audio interface or a test sound. Tracks from the DAW arrive through the plugin “Raumklang Quelle”."},
