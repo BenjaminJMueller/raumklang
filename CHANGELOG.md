@@ -2,6 +2,7 @@
 
 ## Unveröffentlicht
 
+- Die App öffnet mit der Ansicht „Oben“ statt der geteilten Ansicht, wie die Plugins.
 - Bewegungsvorlagen im Plugin: „Raumklang Quelle“ hat einen Abschnitt Bewegung mit den Vorlagen Kreis, Wirbel, Acht, Pendel, Auf und ab und Zufall. Die Quelle bewegt sich damit selbst um ihre eingestellte Position, synchron zum Songtempo. Einstellbar sind die Dauer einer Runde (1/4 bis 32 Takte), die Weite und die Richtung. Automation ist dafür nicht nötig, und ein Bounce läuft genau wie die Wiedergabe, weil die Position allein von der Songposition abhängt. Alle vier Einstellungen lassen sich automatisieren.
 - macOS: Projektdateien (.raumklang) haben im Finder ein eigenes Symbol, ein Blatt mit dem App-Symbol, und öffnen sich per Doppelklick in Raumklang. Läuft die App schon, lädt sie das Projekt im offenen Fenster.
 - Über Raumklang: Das App-Symbol erscheint deckend. Bisher übernahm es die Transparenz der Rahmenlinie.
