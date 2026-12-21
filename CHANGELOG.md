@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+- macOS: Projektdateien (.raumklang) haben im Finder ein eigenes Symbol, ein Blatt mit dem App-Symbol, und öffnen sich per Doppelklick in Raumklang. Läuft die App schon, lädt sie das Projekt im offenen Fenster.
+- Über Raumklang: Das App-Symbol erscheint deckend. Bisher übernahm es die Transparenz der Rahmenlinie.
 - Änderungen im Update-Fenster: Das Fenster „Neue Version verfügbar“ listet wieder, was neu ist. Die Liste kam aus einem Abschnitt der Pull-Request-Beschreibung, den die letzten Pull Requests nicht hatten, deshalb blieb sie leer. Fehlt der Abschnitt, nimmt die CI jetzt die neuen Einträge aus CHANGELOG.md.
 - Raumklang Quelle öffnet mit der Ansicht „Oben“. Bestehende Instanzen behalten ihre gespeicherte Ansicht.
 - macOS: Nach einem Update startet Raumklang wieder von selbst. Bisher lief das Skript nach dem Beenden gar nicht an, deshalb fehlten auch die neuen Plugins. Es startet jetzt ohne nohup, wartet nach dem Beenden kurz, meldet die neue App beim System an, prüft, ob sie läuft, und versucht es sonst erneut. Jeder Schritt steht in Update.log.

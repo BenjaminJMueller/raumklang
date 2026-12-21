@@ -2,6 +2,29 @@ include(FetchContent)
 # CI passes its run number; local builds stay 0 and never update themselves.
 set(RK_BUILD_NUMBER "0" CACHE STRING "Build number (CI run number) for updates")
 
+# macOS: Raumklang owns .raumklang project files. The Finder shows them with their own icon
+# (packaging/icon/document.icns, drawn by make_document_icon.py) and opens them with the app.
+set(RK_DOCUMENT_PLIST [=[<plist><dict>
+  <key>CFBundleDocumentTypes</key>
+  <array><dict>
+    <key>CFBundleTypeName</key><string>Raumklang-Projekt</string>
+    <key>CFBundleTypeRole</key><string>Editor</string>
+    <key>CFBundleTypeIconFile</key><string>document</string>
+    <key>LSHandlerRank</key><string>Owner</string>
+    <key>LSItemContentTypes</key><array><string>io.github.benjaminjmueller.raumklang.project</string></array>
+  </dict></array>
+  <key>UTExportedTypeDeclarations</key>
+  <array><dict>
+    <key>UTTypeIdentifier</key><string>io.github.benjaminjmueller.raumklang.project</string>
+    <key>UTTypeDescription</key><string>Raumklang-Projekt</string>
+    <key>UTTypeIconFile</key><string>document</string>
+    <key>UTTypeConformsTo</key><array><string>public.json</string></array>
+    <key>UTTypeTagSpecification</key><dict>
+      <key>public.filename-extension</key><array><string>raumklang</string></array>
+    </dict>
+  </dict></array>
+</dict></plist>]=])
+
 juce_add_gui_app(RaumklangApp
     PRODUCT_NAME "Raumklang"
     COMPANY_NAME "Raumklang"
@@ -11,7 +34,8 @@ juce_add_gui_app(RaumklangApp
     MICROPHONE_PERMISSION_ENABLED TRUE
     MICROPHONE_PERMISSION_TEXT "Raumklang verteilt die Eingänge deines Audio-Interfaces auf die Lautsprecher."
     HARDENED_RUNTIME_ENABLED TRUE
-    HARDENED_RUNTIME_OPTIONS com.apple.security.device.audio-input)
+    HARDENED_RUNTIME_OPTIONS com.apple.security.device.audio-input
+    PLIST_TO_MERGE "${RK_DOCUMENT_PLIST}")
 
 # App icon for the "Über Raumklang" window.
 # Two measured dummy heads ship inside the app, so measured HRTFs work without a download or
@@ -26,7 +50,9 @@ target_link_libraries(RaumklangApp PRIVATE rk_app_data)
 
 target_sources(RaumklangApp PRIVATE Main.cpp MainComponent.cpp AudioHost.cpp Calibration.cpp MicPermission.cpp MacSystem.cpp Updater.cpp PluginInstaller.cpp WindowFrame.cpp HelpTopics.cpp HelpPictures.cpp Recorder.cpp)
 if(APPLE)
-    target_sources(RaumklangApp PRIVATE MicPermission.mm MacSystem.mm)
+    set(RK_DOCUMENT_ICON ${CMAKE_SOURCE_DIR}/packaging/icon/document.icns)
+    set_source_files_properties(${RK_DOCUMENT_ICON} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+    target_sources(RaumklangApp PRIVATE MicPermission.mm MacSystem.mm ${RK_DOCUMENT_ICON})
     target_link_libraries(RaumklangApp PRIVATE "-framework AVFoundation" "-framework AppKit")
 endif()
 if(WIN32)

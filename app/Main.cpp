@@ -45,7 +45,7 @@ public:
     const juce::String getApplicationVersion() override { return JUCE_APPLICATION_VERSION_STRING; }
     bool moreThanOneInstanceAllowed() override { return false; }
 
-    void initialise(const juce::String&) override {
+    void initialise(const juce::String& commandLine) override {
         // A crash leaves its call stack in Absturz.log, next to Audio.log and Update.log.
         juce::SystemStats::setApplicationCrashHandler([](void*) {
             const juce::File f = rkui::appDataFolder().getChildFile("Absturz.log");
@@ -54,6 +54,7 @@ public:
                          juce::SystemStats::getStackBacktrace() + "\n");
         });
         window_ = std::make_unique<MainWindow>("Raumklang");
+        openProjectFiles(commandLine);
     }
 
     void shutdown() override { window_.reset(); }
@@ -67,11 +68,31 @@ public:
         quit();
     }
 
-    void anotherInstanceStarted(const juce::String&) override {
-        if (window_ != nullptr) window_->toFront(true);
+    // macOS hands files from the Finder (double click on a .raumklang file) over here, also
+    // when the app was not running yet; Windows and Linux pass them to a second instance.
+    void anotherInstanceStarted(const juce::String& commandLine) override {
+        if (window_ == nullptr) return;
+        window_->toFront(true);
+        openProjectFiles(commandLine);
     }
 
 private:
+    // Paths come space-separated, quoted where they contain spaces. Only the last project counts,
+    // the app shows one project at a time.
+    void openProjectFiles(const juce::String& commandLine) {
+        juce::StringArray args;
+        args.addTokens(commandLine, " ", "\"");
+        juce::File project;
+        for (auto a : args) {
+            a = a.unquoted().trim();
+            if (a.isEmpty() || !juce::File::isAbsolutePath(a)) continue;
+            const juce::File f(a);
+            if (f.hasFileExtension("raumklang") && f.existsAsFile()) project = f;
+        }
+        if (project == juce::File()) return;
+        if (auto* mc = dynamic_cast<MainComponent*>(window_->getContentComponent())) mc->openProjectFile(project);
+    }
+
     std::unique_ptr<MainWindow> window_;
 };
 
