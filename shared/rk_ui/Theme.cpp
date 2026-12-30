@@ -19,11 +19,13 @@ Palette makeDark() {
     p.line = rgba(255, 255, 255, 0.08f);
     p.lineStrong = rgba(255, 255, 255, 0.14f);
     p.text = juce::Colour(0xfff2f2f4);
-    p.text2 = rgba(235, 235, 245, 0.64f);
-    p.text3 = rgba(235, 235, 245, 0.40f);
+    // Contrast on every surface of the app: at least 4.5:1 (WCAG AA), text3 included.
+    p.text2 = rgba(235, 235, 245, 0.74f);
+    p.text3 = rgba(235, 235, 245, 0.55f);
     p.accent = juce::Colour(0xff0a84ff);
     p.accentSoft = rgba(10, 132, 255, 0.18f);
     p.onAccent = juce::Colours::white;
+    p.onWarn = juce::Colour(0xff1c1c1e);
     p.ok = juce::Colour(0xff32c766);
     p.warn = juce::Colour(0xfff0a531);
     p.bad = juce::Colour(0xffff5a52);
@@ -46,11 +48,12 @@ Palette makeLight() {
     p.line = rgba(0, 0, 0, 0.09f);
     p.lineStrong = rgba(0, 0, 0, 0.14f);
     p.text = juce::Colour(0xff1d1d1f);
-    p.text2 = rgba(60, 60, 67, 0.78f);
-    p.text3 = rgba(60, 60, 67, 0.50f);
+    p.text2 = rgba(60, 60, 67, 0.90f);
+    p.text3 = rgba(60, 60, 67, 0.74f);
     p.accent = juce::Colour(0xff007aff);
     p.accentSoft = rgba(0, 122, 255, 0.12f);
     p.onAccent = juce::Colours::white;
+    p.onWarn = juce::Colour(0xff1c1c1e);
     p.ok = juce::Colour(0xff1f9d4d);
     p.warn = juce::Colour(0xffc27c0e);
     p.bad = juce::Colour(0xffd93a33);
@@ -237,6 +240,17 @@ void LookAndFeel::refreshColours() {
     setColour(juce::TextEditor::backgroundColourId, p.field);
     setColour(juce::TextEditor::textColourId, p.text);
     setColour(juce::TextEditor::highlightColourId, p.accentSoft);
+    setColour(juce::TextEditor::highlightedTextColourId, p.text);
+    // JUCE's own file dialog (Linux without a native one).
+    setColour(juce::FileBrowserComponent::currentPathBoxBackgroundColourId, p.field);
+    setColour(juce::FileBrowserComponent::currentPathBoxTextColourId, p.text);
+    setColour(juce::FileBrowserComponent::currentPathBoxArrowColourId, p.text2);
+    setColour(juce::FileBrowserComponent::filenameBoxBackgroundColourId, p.field);
+    setColour(juce::FileBrowserComponent::filenameBoxTextColourId, p.text);
+    setColour(juce::DirectoryContentsDisplayComponent::textColourId, p.text);
+    setColour(juce::DirectoryContentsDisplayComponent::highlightColourId, p.accent);
+    setColour(juce::DirectoryContentsDisplayComponent::highlightedTextColourId, p.onAccent);
+    setColour(juce::FileChooserDialogBox::titleTextColourId, p.text);
     setColour(juce::TextEditor::outlineColourId, juce::Colours::transparentBlack);
     setColour(juce::TextEditor::focusedOutlineColourId, p.accent);
     setColour(juce::CaretComponent::caretColourId, p.accent);
@@ -361,6 +375,10 @@ void LookAndFeel::drawComboBox(juce::Graphics& g, int w, int h, bool, int, int, 
     auto r = juce::Rectangle<float>(0, 0, (float)w, (float)h).reduced(0.5f);
     g.setColour(box.isMouseOver(true) ? p.select : p.field);
     g.fillRoundedRectangle(r, 6.0f);
+    if (box.hasKeyboardFocus(true)) {
+        g.setColour(p.accent);
+        g.drawRoundedRectangle(r.reduced(0.5f), 6.0f, 2.0f);
+    }
     juce::Path arrow;
     const float cx = (float)w - 14.0f, cy = h * 0.5f;
     arrow.startNewSubPath(cx - 4.0f, cy - 2.0f);
@@ -489,6 +507,10 @@ void LookAndFeel::drawLinearSlider(juce::Graphics& g, int x, int y, int w, int h
     g.fillRoundedRectangle(knob.translated(0.0f, 0.75f).expanded(0.5f), 7.5f);
     g.setColour(s.isMouseButtonDown() ? p.knob.brighter(0.15f) : (s.isMouseOver() ? p.knob.brighter(0.06f) : p.knob));
     g.fillRoundedRectangle(knob, 7.0f);
+    if (!isDark()) { // a white knob on a white card needs an edge
+        g.setColour(juce::Colours::black.withAlpha(0.45f));
+        g.drawRoundedRectangle(knob.reduced(0.5f), 6.5f, 1.0f);
+    }
     if (s.hasKeyboardFocus(false)) {
         g.setColour(p.accent.withAlpha(0.45f));
         g.drawRoundedRectangle(knob.expanded(2.0f), 9.0f, 2.0f);

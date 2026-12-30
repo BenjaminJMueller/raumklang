@@ -3,6 +3,15 @@
 ## Unveröffentlicht
 
 - Szenen nach dem Entfernen oder Duplizieren einer Quelle: Eine gespeicherte Szene findet ihre Quellen jetzt über eine feste Kennung statt über die Reihenfolge. Bisher bekamen die folgenden Quellen beim Abruf Position, Pegel und Eingang einer anderen Quelle. Ältere Projekte werden beim Laden übernommen.
+- Regler: Das Mausrad scrollt den Inspector und verstellt keine Werte mehr, die unter dem Zeiger liegen. Mit Cmd (Windows, Linux: Strg) verstellt es den Regler. Mit Umschalttaste lässt sich jeder Regler zehnmal feiner ziehen, ein einfacher Klick auf den Wert öffnet die Eingabe.
+- Master-Fader: Er folgt der gezogenen Strecke und springt nicht mehr an die Stelle des Klicks. Ein Klick rechts auf die Leiste stellte den Master bisher sofort auf bis zu +12 dB.
+- Ansicht: Ein Klick wählt nur noch aus. Verschoben wird erst ab drei Pixeln, und die Quelle springt dabei nicht mehr mit der Mitte unter den Zeiger. Liegen zwei Quellen dicht beieinander, gilt die nächste. Rechtsklick auf eine Quelle oder einen Lautsprecher öffnet das Menü. Im Schritt Lautsprecher treten die Quellen zurück, weil sie dort nicht beweglich sind.
+- Tastatur: Pfeiltasten verschieben die ausgewählte Quelle oder den Lautsprecher um 0,1 m, mit Umschalttaste um 0,5 m. M schaltet stumm, S solo, Cmd+D dupliziert die Quelle. Abschnitte, Karten und Umschalter sind mit Tab erreichbar und zeigen den Fokus.
+- Sichern: Cmd+S schreibt direkt in die Projektdatei und fragt nur beim ersten Mal nach dem Namen. „Sichern unter …“ liegt auf Umschalt+Cmd+S. Lässt sich die Datei nicht schreiben, erscheint eine Meldung.
+- Lesbarkeit: Nebentexte erreichen auf allen Flächen in beiden Themes einen Kontrast von mindestens 4,5:1 (WCAG AA), im hellen Theme waren es teils 2,6:1. Das aktive M ist dunkel auf Orange statt weiß.
+- Helles Theme: Die Reglerknöpfe haben eine Kante und verschwinden nicht mehr auf der weißen Karte, die Nummern der Lautsprecher sind dunkel, und der Text im Eingabefeld eines Werts ist beim Öffnen lesbar.
+- Listen: Die Zeilen der Lautsprecher und Quellen beginnen mit der Position und sind nicht mehr abgeschnitten. Der Ausgang steht nur noch dort, wo er von der Nummer des Lautsprechers abweicht.
+- Raumklang Quelle zeigt einen abgeschalteten Sub-Send oder Hall-Send als −∞ dB statt −80,0 dB.
 - Die App öffnet mit der Ansicht „Oben“ statt der geteilten Ansicht, wie die Plugins.
 - Bewegungsvorlagen im Plugin: „Raumklang Quelle“ hat einen Abschnitt Bewegung mit den Vorlagen Kreis, Wirbel, Acht, Pendel, Auf und ab und Zufall. Die Quelle bewegt sich damit selbst um ihre eingestellte Position, synchron zum Songtempo. Einstellbar sind die Dauer einer Runde (1/4 bis 32 Takte), die Weite und die Richtung. Automation ist dafür nicht nötig, und ein Bounce läuft genau wie die Wiedergabe, weil die Position allein von der Songposition abhängt. Alle vier Einstellungen lassen sich automatisieren.
 - macOS: Projektdateien (.raumklang) haben im Finder ein eigenes Symbol, ein Blatt mit dem App-Symbol, und öffnen sich per Doppelklick in Raumklang. Läuft die App schon, lädt sie das Projekt im offenen Fenster.

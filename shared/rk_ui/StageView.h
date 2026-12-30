@@ -75,6 +75,9 @@ public:
     std::function<void(int)> onSourceSelected;
     std::function<void(int)> onSpeakerSelected;
     std::function<void()> onDragEnd;
+    /// Right-click on a source or speaker; `area` is where to anchor the menu (screen).
+    std::function<void(int, juce::Rectangle<int> area)> onSourceMenu;
+    std::function<void(int, juce::Rectangle<int> area)> onSpeakerMenu;
 
     void paint(juce::Graphics& g) override;
     void resized() override;
@@ -107,6 +110,8 @@ private:
     int selSource_ = -1, selSpeaker_ = -1;
     int dragSource_ = -1, dragSpeaker_ = -1;
     bool dragging_ = false;
+    bool dragMoved_ = false;           // the mouse left the click tolerance
+    juce::Point<float> grabOffset_;    // from the mouse to the middle of what was grabbed
     ParticleBatch particles_;
     bool animating_ = false; // sound particles are visible: keep them twinkling
     void timerCallback() override {
