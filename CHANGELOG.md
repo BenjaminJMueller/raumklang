@@ -6,6 +6,7 @@ Jeder neue Stand erscheint als Version 0.1.N, die Einträge sind deshalb nach Da
 
 - EQ: Jede Quelle, jeder Lautsprecher und alle Lautsprecher gemeinsam haben einen parametrischen EQ mit sechs Bändern (Glocke, Low Shelf, High Shelf, Hochpass, Tiefpass). Die Bänder lassen sich in der Kurve ziehen, auch während der Wiedergabe. Szenen speichern den EQ der Quellen mit und blenden ihn über.
 - Audiodateien als Quelle: WAV, AIFF, FLAC, Ogg und MP3 spielen direkt in der App, ohne DAW. Alle Dateien starten gemeinsam und bleiben aufs Sample zusammen, jede läuft in Schleife oder einmal. Eine Datei auf dem Fenster ablegen legt je Kanal eine Quelle an. Auf Wunsch startet die Wiedergabe beim Öffnen des Projekts, etwa für Installationen.
+- Szenen nach dem Entfernen oder Duplizieren einer Quelle: Eine gespeicherte Szene findet ihre Quellen jetzt über eine feste Kennung statt über die Reihenfolge. Bisher bekamen die folgenden Quellen beim Abruf Position, Pegel und Eingang einer anderen Quelle. Ältere Projekte werden beim Laden übernommen.
 - Regler: Das Mausrad scrollt den Inspector und verstellt keine Werte mehr, die unter dem Zeiger liegen. Mit Cmd (Windows, Linux: Strg) verstellt es den Regler. Mit Umschalttaste lässt sich jeder Regler zehnmal feiner ziehen, ein einfacher Klick auf den Wert öffnet die Eingabe.
 - Master-Fader: Er folgt der gezogenen Strecke und springt nicht mehr an die Stelle des Klicks. Ein Klick rechts auf die Leiste stellte den Master bisher sofort auf bis zu +12 dB.
 - Ansicht: Ein Klick wählt nur noch aus. Verschoben wird erst ab drei Pixeln, und die Quelle springt dabei nicht mehr mit der Mitte unter den Zeiger. Liegen zwei Quellen dicht beieinander, gilt die nächste. Rechtsklick auf eine Quelle oder einen Lautsprecher öffnet das Menü. Im Schritt Lautsprecher treten die Quellen zurück, weil sie dort nicht beweglich sind.
@@ -17,7 +18,6 @@ Jeder neue Stand erscheint als Version 0.1.N, die Einträge sind deshalb nach Da
 - Inspector: Abstrahlverhalten und Bewegung einer Quelle sowie HRTF, Routing, Subwoofer, Kompressor, Limiter und Aufnahme lassen sich ein- und ausklappen. Eingeklappt steht die aktuelle Einstellung in der Kopfzeile. Raumklang merkt sich, welche Abschnitte offen sind.
 - Weniger doppelte Bedienelemente: Stumm und Solo einer Quelle stehen nur noch in der Liste, der Master-Pegel nur noch unten links. Dort lässt er sich jetzt auch als Zahl eingeben.
 - Raumklang Quelle zeigt einen abgeschalteten Sub-Send oder Hall-Send als −∞ dB statt −80,0 dB.
-- Szenen nach dem Entfernen oder Duplizieren einer Quelle: Eine gespeicherte Szene findet ihre Quellen jetzt über eine feste Kennung statt über die Reihenfolge. Bisher bekamen die folgenden Quellen beim Abruf Position, Pegel und Eingang einer anderen Quelle. Ältere Projekte werden beim Laden übernommen.
 - Dokumentation neu gefasst: kürzere README, dazu ein Handbuch und eine Beschreibung der Technik auf Deutsch und Englisch.
 
 ## 21. Dezember 2026

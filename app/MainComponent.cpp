@@ -2335,10 +2335,10 @@ void MainComponent::duplicateSource(int i) {
     rkui::SourceInfo copy = v[(size_t)i];
     copy.name = copy.name + " " + tr("Kopie");
     copy.solo = false;
-    const rk::Polar p = rk::toPolar(copy.position);
-    copy.position = rk::toCartesian({std::fmod(p.azimuthDeg - 20.0f + 540.0f, 360.0f) - 180.0f, p.elevationDeg, p.distance});
     copy.id = 0; // its own source, not known to any snapshot
     stopSnapshotFade(); // a running fade still holds the old list of sources
+    const rk::Polar p = rk::toPolar(copy.position);
+    copy.position = rk::toCartesian({std::fmod(p.azimuthDeg - 20.0f + 540.0f, 360.0f) - 180.0f, p.elevationDeg, p.distance});
     v.insert(v.begin() + i + 1, copy);
     selSource_ = i + 1;
     applyScene(false);
