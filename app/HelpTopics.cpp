@@ -16,7 +16,7 @@ std::vector<HelpTopic> helpTopics() {
              "# Ausgabe\n"
              "Audiogerät, Routing, Kopfhörer, Kompressor und Limiter.\n"
              "# Erklärungen\n"
-             "Hinter jedem (i) steht eine kurze Erklärung zur jeweiligen Einstellung.")},
+             "Hinter jedem (i) steht eine kurze Erklärung zur jeweiligen Einstellung. Abschnitte mit Pfeil öffnen sich mit einem Klick auf ihren Titel.")},
         {tr("Lautsprecher"),
          tr("# Layout\n"
              "Eine Vorlage wählen und die Lautsprecher in der Ansicht ziehen. Abstand und Azimut gelten vom Hörplatz aus: 0° ist vorne, positive Winkel liegen links.\n"

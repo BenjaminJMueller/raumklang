@@ -13,6 +13,8 @@ Jeder neue Stand erscheint als Version 0.1.N, die Einträge sind deshalb nach Da
 - Lesbarkeit: Nebentexte erreichen auf allen Flächen in beiden Themes einen Kontrast von mindestens 4,5:1 (WCAG AA), im hellen Theme waren es teils 2,6:1. Das aktive M ist dunkel auf Orange statt weiß.
 - Helles Theme: Die Reglerknöpfe haben eine Kante und verschwinden nicht mehr auf der weißen Karte, die Nummern der Lautsprecher sind dunkel, und der Text im Eingabefeld eines Werts ist beim Öffnen lesbar.
 - Listen: Die Zeilen der Lautsprecher und Quellen beginnen mit der Position und sind nicht mehr abgeschnitten. Der Ausgang steht nur noch dort, wo er von der Nummer des Lautsprechers abweicht.
+- Inspector: Abstrahlverhalten und Bewegung einer Quelle sowie HRTF, Routing, Subwoofer, Kompressor, Limiter und Aufnahme lassen sich ein- und ausklappen. Eingeklappt steht die aktuelle Einstellung in der Kopfzeile. Raumklang merkt sich, welche Abschnitte offen sind.
+- Weniger doppelte Bedienelemente: Stumm und Solo einer Quelle stehen nur noch in der Liste, der Master-Pegel nur noch unten links. Dort lässt er sich jetzt auch als Zahl eingeben.
 - Raumklang Quelle zeigt einen abgeschalteten Sub-Send oder Hall-Send als −∞ dB statt −80,0 dB.
 - Szenen nach dem Entfernen oder Duplizieren einer Quelle: Eine gespeicherte Szene findet ihre Quellen jetzt über eine feste Kennung statt über die Reihenfolge. Bisher bekamen die folgenden Quellen beim Abruf Position, Pegel und Eingang einer anderen Quelle. Ältere Projekte werden beim Laden übernommen.
 - Dokumentation neu gefasst: kürzere README, dazu ein Handbuch und eine Beschreibung der Technik auf Deutsch und Englisch.
