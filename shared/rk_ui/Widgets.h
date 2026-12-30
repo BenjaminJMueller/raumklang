@@ -22,10 +22,19 @@ public:
     void mouseEnter(const juce::MouseEvent&) override { repaint(); }
     void mouseExit(const juce::MouseEvent&) override { repaint(); }
 
+    bool keyPressed(const juce::KeyPress& k) override;
+    void focusGained(FocusChangeType) override { repaint(); }
+    void focusLost(FocusChangeType) override { repaint(); }
 private:
     juce::Rectangle<float> iconArea() const;
     juce::String text_, info_;
 };
+
+/// Makes a widget reachable with Tab. A click leaves the focus where it is, so the arrow
+/// keys keep moving the selected source.
+void enableTabFocus(juce::Component& c);
+/// The accent ring around the part of a widget that has the keyboard focus.
+void drawFocusRing(juce::Graphics& g, juce::Rectangle<float> r, float radius);
 
 /// Opens a small bubble with an explanation next to `target` (screen area it points at).
 void showInfoBubble(const juce::String& text, juce::Rectangle<int> targetScreenArea);
@@ -51,6 +60,9 @@ public:
     void mouseExit(const juce::MouseEvent&) override { repaint(); }
     void mouseUp(const juce::MouseEvent& e) override;
 
+    bool keyPressed(const juce::KeyPress& k) override;
+    void focusGained(FocusChangeType) override { repaint(); }
+    void focusLost(FocusChangeType) override { repaint(); }
 private:
     juce::String title_;
     bool open_;
@@ -68,27 +80,42 @@ private:
     juce::String text_;
 };
 
+/// A slider for scrolling pages. The mouse wheel scrolls the page, so a value never changes
+/// by accident; with Cmd (Ctrl) held it changes the value. Shift makes dragging ten times finer.
+class PageSlider : public juce::Slider {
+public:
+    void mouseDown(const juce::MouseEvent& e) override;
+    void mouseDrag(const juce::MouseEvent& e) override;
+    void mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override;
+
+private:
+    float lastX_ = 0.0f, fineX_ = 0.0f; // real and geared mouse position
+};
+
 /// Label | slider | value. Calls onChange while dragging and onCommit once at the end
-/// (the place to record an undo step).
+/// (the place to record an undo step). A click on the value opens it for typing.
 class ParamSlider : public juce::Component, public juce::SettableTooltipClient {
 public:
     ParamSlider(juce::String label, double min, double max, double step, juce::String unit, int decimals,
                 double origin = 0.0);
     void setValue(double v, juce::NotificationType n = juce::dontSendNotification);
     double getValue() const { return slider_.getValue(); }
+    juce::Slider& slider() { return slider_; }
     void setSkewForCentre(double centre) { slider_.setSkewFactorFromMidPoint(centre); }
     void setEnabledState(bool on) { slider_.setEnabled(on); }
     std::function<void(double)> onChange;
     std::function<void()> onCommit;
     /// Optional custom value text, e.g. "−∞ dB".
     std::function<juce::String(double)> formatter;
+    /// Sets the formatter and shows the current value with it.
+    void setFormatter(std::function<juce::String(double)> f) { formatter = std::move(f); updateText(); }
     void resized() override;
     void paint(juce::Graphics& g) override;
 
 private:
     juce::String label_, unit_;
     int decimals_;
-    juce::Slider slider_;
+    PageSlider slider_;
     juce::Label value_;
     void updateText();
 };
@@ -144,6 +171,9 @@ public:
     void mouseMove(const juce::MouseEvent& e) override;
     void mouseExit(const juce::MouseEvent& e) override;
 
+    bool keyPressed(const juce::KeyPress& k) override;
+    void focusGained(FocusChangeType) override { repaint(); }
+    void focusLost(FocusChangeType) override { repaint(); }
 private:
     std::vector<Option> options_;
     int selected_ = 0, hover_ = -1;
@@ -161,9 +191,12 @@ public:
     void mouseMove(const juce::MouseEvent& e) override;
     void mouseExit(const juce::MouseEvent& e) override;
 
+    bool keyPressed(const juce::KeyPress& k) override;
+    void focusGained(FocusChangeType) override { repaint(); }
+    void focusLost(FocusChangeType) override { repaint(); }
 private:
     std::vector<Action> actions_;
-    int hover_ = -1;
+    int hover_ = -1, focusRow_ = 0; // row the arrow keys have reached
 };
 
 class Segmented : public juce::Component, public juce::SettableTooltipClient {
@@ -179,6 +212,9 @@ public:
     void mouseExit(const juce::MouseEvent& e) override;
     int idealWidth() const;
 
+    bool keyPressed(const juce::KeyPress& k) override;
+    void focusGained(FocusChangeType) override { repaint(); }
+    void focusLost(FocusChangeType) override { repaint(); }
 private:
     int indexAt(juce::Point<int> p) const;
     std::vector<juce::Rectangle<int>> segmentBounds() const;
@@ -254,7 +290,9 @@ private:
 };
 
 /// The output, pinned at the bottom of the sidebar: overall level as a fader with the
-/// summed output meter under it. Double click resets to 0 dB.
+/// summed output meter under it. The fader moves by the dragged distance and never jumps to
+/// the mouse, so a click cannot make the speakers loud. Shift drags finely, double click
+/// resets to 0 dB.
 class OutputStrip : public juce::Component, public juce::SettableTooltipClient {
 public:
     OutputStrip();
@@ -275,7 +313,7 @@ public:
 private:
     juce::Rectangle<float> track() const;
     float unitForDb(float db) const;
-    float dbForX(float x) const;
+    float lastX_ = 0.0f, dragDb_ = 0.0f, startDb_ = 0.0f; // while dragging: last mouse position, unrounded and first level
     float gainDb_ = 0.0f, level_ = 0.0f, reduction_ = 0.0f;
     int reductionHold_ = 0;
     bool dragging_ = false;

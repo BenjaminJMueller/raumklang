@@ -20,7 +20,8 @@ enum : juce::CommandID {
     CmdStep1, CmdStep2, CmdStep3, CmdStep4,
     CmdViewTop, CmdViewFront, CmdViewSplit, CmdView3D,
     CmdDark, CmdLight, CmdGerman, CmdEnglish,
-    CmdIntro, CmdWebsite, CmdCheckUpdates, CmdInstallPlugins, CmdAbout, CmdHelp
+    CmdIntro, CmdWebsite, CmdCheckUpdates, CmdInstallPlugins, CmdAbout, CmdHelp,
+    CmdSave, CmdDuplicate
 };
 bool german() { return rkui::language() == rkui::Language::German; }
 } // namespace
@@ -556,7 +557,7 @@ MainComponent::MainComponent()
     undoBtn_.onClick = [this] { undo(); };
     redoBtn_.onClick = [this] { redo(); };
     openBtn_.onClick = [this] { openProject(); };
-    saveBtn_.onClick = [this] { saveProjectAs(); };
+    saveBtn_.onClick = [this] { saveProject(); };
     helpBtn_.onClick = [this] { showHelpMenu(); };
     recordBtn_.onClick = [this] { toggleRecording(); };
     addAndMakeVisible(recordBtn_);
@@ -608,7 +609,7 @@ MainComponent::MainComponent()
         else if (step_ == StepSources && row < (int)scene_.sources.size()) sourceMenu(row, area);
     };
     addAndMakeVisible(outputStrip_);
-    outputStrip_.setTooltip(tr("Master-Pegel aller Ausgänge. Doppelklick setzt auf 0 dB."));
+    outputStrip_.setTooltip(tr("Master-Pegel aller Ausgänge. Umschalttaste: fein, Doppelklick: 0 dB."));
     outputStrip_.onChange = [this](float db) {
         scene_.masterGainDb = db;
         applyScene(false);
@@ -652,6 +653,8 @@ MainComponent::MainComponent()
     stage_.onSourceSelected = [this](int i) { selectSource(i); };
     stage_.onSpeakerSelected = [this](int i) { selectSpeaker(i); };
     stage_.onDragEnd = [this] { commit(); rebuildInspector(); };
+    stage_.onSourceMenu = [this](int i, juce::Rectangle<int> area) { if (step_ == StepSources) sourceMenu(i, area); };
+    stage_.onSpeakerMenu = [this](int i, juce::Rectangle<int> area) { if (step_ == StepSpeakers && !calibrating_) speakerMenu(i, area); };
     addAndMakeVisible(stage_);
     addChildComponent(reverbPanel_);
     addAndMakeVisible(snapBar_);
@@ -988,6 +991,7 @@ void MainComponent::commit() {
 }
 
 void MainComponent::undo() {
+    if (nudgeCommitAt_ > 0.0) { nudgeCommitAt_ = 0.0; commit(); } // arrow keys not yet recorded
     if (undo_.empty()) return;
     redo_.push_back(committed_);
     committed_ = undo_.back();
@@ -1052,7 +1056,8 @@ juce::String MainComponent::sourceSubtitle(int i) const {
     default: in = tr("Eingang") + " " + juce::String(s.inputChannel + 1); break;
     }
     const rk::Polar p = rk::toPolar(s.position);
-    return in + ", " + rkui::num(p.azimuthDeg, 0) + degree() + ", " + rkui::num(p.distance, 1) + " m";
+    // The position first: it changes, and the row is too narrow for a long input name before it.
+    return rkui::num(p.azimuthDeg, 0) + degree() + ", " + rkui::num(p.distance, 1) + " m, " + in;
 }
 
 rkui::Scene MainComponent::stageScene() const {
@@ -1195,7 +1200,9 @@ void MainComponent::refreshSidebar() {
             r.title = nm.isEmpty() || nm == juce::String(m + 1) ? tr("Lautsprecher") + " " + juce::String(m + 1) : nm;
             const rk::Polar p = rk::toPolar(sp.position);
             const int o = sp.outputFor(m);
-            r.subtitle = tr("Ausgang") + " " + juce::String(o + 1) + ", " + rkui::num(p.azimuthDeg, 0) + degree() + ", " + rkui::num(p.distance, 1) + " m";
+            // The output only where it differs from the speaker's number, so the row is not cut off.
+            r.subtitle = (o != m ? tr("Ausgang") + " " + juce::String(o + 1) + ", " : juce::String()) +
+                         rkui::num(p.azimuthDeg, 0) + degree() + ", " + rkui::num(p.distance, 1) + " m";
             r.trailing = sp.isSubwoofer ? "Sub" : (sp.gainDb != 0.0f ? rkui::num(sp.gainDb, 1) + " dB" : juce::String());
             r.dim = !sp.enabled || (!scene_.headphones && (o < 0 || o >= outs));
             r.check = !r.dim && r.trailing.isEmpty();
@@ -1664,7 +1671,7 @@ void MainComponent::buildSourcesPage() {
     auto* rm = inspector_.add(rkui::makeButton(tr("Entfernen"), false, true), 30);
     rm->getProperties().set("danger", true);
     rm->onClick = [this, i] { removeSource(i); };
-    inspector_.addDetails(tr("Ein Doppelklick auf einen Regler setzt ihn zurück, ein Doppelklick auf den Wert erlaubt die Eingabe.\n\n"
+    inspector_.addDetails(tr("Ein Klick auf den Wert erlaubt die Eingabe, ein Doppelklick auf den Regler setzt ihn zurück.\n\n"
         "Bewegung lässt die Quelle selbst wandern: Kreisbahn, Acht, Pendel, Spirale, Auf und ab oder Zufällig.\n\n"
         "Spuren aus der DAW kommen über das Plugin „Raumklang Quelle“."));
 }
@@ -2140,6 +2147,36 @@ void MainComponent::removeSource(int i) {
     juce::MessageManager::callAsync([sp = juce::Component::SafePointer<MainComponent>(this)] { if (sp) sp->refreshAll(); });
 }
 
+void MainComponent::duplicateSource(int i) {
+    auto& v = scene_.sources;
+    if (i < 0 || i >= (int)v.size() || (int)v.size() >= rkui::kMaxSceneSources) return;
+    rkui::SourceInfo copy = v[(size_t)i];
+    copy.name = copy.name + " " + tr("Kopie");
+    copy.solo = false;
+    const rk::Polar p = rk::toPolar(copy.position);
+    copy.position = rk::toCartesian({std::fmod(p.azimuthDeg - 20.0f + 540.0f, 360.0f) - 180.0f, p.elevationDeg, p.distance});
+    v.insert(v.begin() + i + 1, copy);
+    selSource_ = i + 1;
+    applyScene(false);
+    commit();
+    juce::MessageManager::callAsync([sp = juce::Component::SafePointer<MainComponent>(this)] { if (sp) sp->refreshAll(); });
+}
+
+void MainComponent::nudgeSelection(float right, float up) {
+    // Like dragging: in the view from the front up means higher, otherwise towards the front.
+    const rk::Vec3 d = stage_.mode() == rkui::RoomView::Mode::Front ? rk::Vec3{right, 0.0f, up} : rk::Vec3{right, up, 0.0f};
+    if (step_ == StepSources) {
+        const auto view = stageScene();
+        if (selSource_ < 0 || selSource_ >= (int)view.sources.size() || !stage_.onSourceMoved) return;
+        stage_.onSourceMoved(selSource_, view.sources[(size_t)selSource_].position + d);
+    } else {
+        if (selSpeaker_ < 0 || selSpeaker_ >= (int)scene_.layout.speakers.size() || !stage_.onSpeakerMoved) return;
+        stage_.onSpeakerMoved(selSpeaker_, scene_.layout.speakers[(size_t)selSpeaker_].position + d);
+    }
+    showStage();
+    nudgeCommitAt_ = juce::Time::getMillisecondCounterHiRes() + 500.0;
+}
+
 void MainComponent::sourceMenu(int i, juce::Rectangle<int> area) {
     if (i < 0 || i >= (int)scene_.sources.size()) return;
     juce::PopupMenu m;
@@ -2168,17 +2205,7 @@ void MainComponent::sourceMenu(int i, juce::Rectangle<int> area) {
                 }
             }), true);
         } else if (r == 2) {
-            if ((int)v.size() >= rkui::kMaxSceneSources) return;
-            rkui::SourceInfo copy = v[(size_t)i];
-            copy.name = copy.name + " " + tr("Kopie");
-            copy.solo = false;
-            const rk::Polar p = rk::toPolar(copy.position);
-            copy.position = rk::toCartesian({std::fmod(p.azimuthDeg - 20.0f + 540.0f, 360.0f) - 180.0f, p.elevationDeg, p.distance});
-            v.insert(v.begin() + i + 1, copy);
-            selSource_ = i + 1;
-            applyScene(false);
-            commit();
-            juce::MessageManager::callAsync([sp = juce::Component::SafePointer<MainComponent>(this)] { if (sp) sp->refreshAll(); });
+            duplicateSource(i);
         } else if (r == 3) {
             removeSource(i);
         }
@@ -2476,6 +2503,25 @@ void MainComponent::openProjectFile(const juce::File& f) {
     }
 }
 
+void MainComponent::saveProject() {
+    if (projectFile_ == juce::File()) return saveProjectAs();
+    commit();
+    if (!rkui::writeFileAtomically(projectFile_, rkui::sceneToJson(scene_))) {
+        saveErrorBox_ = juce::NativeMessageBox::showScopedAsync(
+            juce::MessageBoxOptions{}
+                .withIconType(juce::MessageBoxIconType::WarningIcon)
+                .withTitle(tr("Projekt nicht gesichert"))
+                .withMessage(tr("Die Datei lässt sich nicht schreiben:") + "\n" + projectFile_.getFullPathName())
+                .withButton("OK", 1)
+                .withAssociatedComponent(this),
+            [](int) {});
+        return;
+    }
+    dirty_ = true; // the autosave follows
+    savedShownUntil_ = juce::Time::getMillisecondCounterHiRes() + 2500.0;
+    repaint(0, 0, kSidebar + 60, kTopBar);
+}
+
 void MainComponent::saveProjectAs() {
     chooser_ = std::make_unique<juce::FileChooser>(tr("Sichern unter …"), rkui::appDataFolder().getChildFile((scene_.name.isEmpty() ? "Projekt" : scene_.name) + ".raumklang"), "*.raumklang");
     chooser_->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::warnAboutOverwriting, [this](const juce::FileChooser& fc) {
@@ -2623,6 +2669,7 @@ juce::PopupMenu MainComponent::getMenuForIndex(int index, const juce::String&) {
         m.addCommandItem(c, CmdDemo);
         m.addSeparator();
         m.addCommandItem(c, CmdOpen);
+        m.addCommandItem(c, CmdSave);
         m.addCommandItem(c, CmdSaveAs);
         m.addSeparator();
         m.addCommandItem(c, CmdLoadSurvey);
@@ -2630,6 +2677,8 @@ juce::PopupMenu MainComponent::getMenuForIndex(int index, const juce::String&) {
     case 1:
         m.addCommandItem(c, CmdUndo);
         m.addCommandItem(c, CmdRedo);
+        m.addSeparator();
+        m.addCommandItem(c, CmdDuplicate);
         break;
     case 2: {
         for (auto id : {CmdStep1, CmdStep2, CmdStep3, CmdStep4}) m.addCommandItem(c, id);
@@ -2661,7 +2710,7 @@ juce::PopupMenu MainComponent::getMenuForIndex(int index, const juce::String&) {
 void MainComponent::getAllCommands(juce::Array<juce::CommandID>& ids) {
     ids.addArray({CmdNew, CmdDemo, CmdOpen, CmdSaveAs, CmdLoadSurvey, CmdUndo, CmdRedo, CmdStep1, CmdStep2, CmdStep3,
                   CmdStep4, CmdViewTop, CmdViewFront, CmdViewSplit, CmdView3D, CmdDark, CmdLight, CmdGerman, CmdEnglish,
-                  CmdIntro, CmdWebsite, CmdCheckUpdates, CmdInstallPlugins, CmdAbout, CmdHelp});
+                  CmdIntro, CmdWebsite, CmdCheckUpdates, CmdInstallPlugins, CmdAbout, CmdHelp, CmdSave, CmdDuplicate});
 }
 
 void MainComponent::getCommandInfo(juce::CommandID id, juce::ApplicationCommandInfo& info) {
@@ -2673,7 +2722,14 @@ void MainComponent::getCommandInfo(juce::CommandID id, juce::ApplicationCommandI
     case CmdNew: info.setInfo(de ? u8("Neues Projekt …") : u8("New project …"), {}, "File", 0); info.addDefaultKeypress('n', cmd); break;
     case CmdDemo: info.setInfo(de ? u8("Demo öffnen …") : u8("Open demo …"), {}, "File", 0); break;
     case CmdOpen: info.setInfo(tr("Öffnen …"), {}, "File", 0); info.addDefaultKeypress('o', cmd); break;
-    case CmdSaveAs: info.setInfo(tr("Sichern unter …"), {}, "File", 0); info.addDefaultKeypress('s', cmd); break;
+    case CmdSaveAs: info.setInfo(tr("Sichern unter …"), {}, "File", 0); info.addDefaultKeypress('s', cmd | shift); break;
+    case CmdSave: info.setInfo(tr("Sichern"), {}, "File", 0); info.addDefaultKeypress('s', cmd); break;
+    case CmdDuplicate:
+        info.setInfo(tr("Quelle duplizieren"), {}, "Edit", 0);
+        info.addDefaultKeypress('d', cmd);
+        info.setActive(step_ == StepSources && selSource_ >= 0 && selSource_ < (int)scene_.sources.size() &&
+                       (int)scene_.sources.size() < rkui::kMaxSceneSources);
+        break;
     case CmdLoadSurvey: info.setInfo(tr("iPhone-Messung laden") + u8(" …"), {}, "File", 0); break;
     case CmdUndo: info.setInfo(tr("Rückgängig"), {}, "Edit", 0); info.addDefaultKeypress('z', cmd); info.setActive(undoBtn_.isEnabled()); break;
     case CmdRedo:
@@ -2716,7 +2772,9 @@ bool MainComponent::perform(const InvocationInfo& info) {
     case CmdNew: confirmReplaceProject([this] { projectFile_ = juce::File(); startEmpty(); }); return true;
     case CmdDemo: confirmReplaceProject([this] { projectFile_ = juce::File(); startDemo(); }); return true;
     case CmdOpen: openProject(); return true;
+    case CmdSave: saveProject(); return true;
     case CmdSaveAs: saveProjectAs(); return true;
+    case CmdDuplicate: duplicateSource(selSource_); return true;
     case CmdLoadSurvey: chooseSurveyFile(); return true;
     case CmdUndo: undo(); return true;
     case CmdRedo: redo(); return true;
@@ -2749,6 +2807,14 @@ void MainComponent::timerCallback() {
         if (auto* top = getTopLevelComponent()) top->repaint();
     lastTick_ = wall;
     if (fading_) stepSnapshotFade(now);
+    if (nudgeCommitAt_ > 0.0 && now >= nudgeCommitAt_) {
+        nudgeCommitAt_ = 0.0;
+        commit();
+    }
+    if (savedShownUntil_ > 0.0 && now >= savedShownUntil_) {
+        savedShownUntil_ = 0.0;
+        repaint(0, 0, kSidebar + 60, kTopBar);
+    }
     if (recordBtn_.recording()) {
         if (host_.recorder.failed()) toggleRecording(); // disk full: close the files and say so
         else recordBtn_.setRecording(true, host_.recorder.seconds());
@@ -2931,9 +2997,13 @@ void MainComponent::paint(juce::Graphics& g) {
     g.drawText(scene_.name.isEmpty() ? tr("Neues Projekt") : scene_.name, 16, 8, 220, 18, juce::Justification::left);
     g.setColour(p.text3);
     g.setFont(rkui::uiFont(11.5f));
-    juce::String sub = tr("Automatisch gesichert");
-    if (host_.simulating()) sub << ", " << tr("Testraum");
-    else if (deviceSummary_.isNotEmpty()) sub << ", " << deviceSummary_;
+    const bool justSaved = savedShownUntil_ > 0.0;
+    if (justSaved) g.setColour(p.ok);
+    juce::String sub = justSaved ? tr("Gesichert") + ": " + projectFile_.getFileName() : tr("Automatisch gesichert");
+    if (!justSaved) {
+        if (host_.simulating()) sub << ", " << tr("Testraum");
+        else if (deviceSummary_.isNotEmpty()) sub << ", " << deviceSummary_;
+    }
     g.drawText(sub, 16, 26, kSidebar + 40, 16, juce::Justification::left, true);
     // Sidebar.
     g.setColour(p.side);
@@ -3009,10 +3079,16 @@ void MainComponent::resized() {
 }
 
 void MainComponent::updateTooltips() {
-    undoBtn_.setTooltip(tr("Rückgängig"));
-    redoBtn_.setTooltip(tr("Wiederholen"));
-    openBtn_.setTooltip(tr("Öffnen …"));
-    saveBtn_.setTooltip(tr("Sichern unter …"));
+    // With the shortcut, so it can be learned from the button.
+   #if JUCE_MAC
+    const juce::String cmd = u8("\xe2\x8c\x98"), shiftCmd = u8("\xe2\x87\xa7\xe2\x8c\x98");
+   #else
+    const juce::String cmd = german() ? "Strg+" : "Ctrl+", shiftCmd = german() ? "Strg+Umschalt+" : "Ctrl+Shift+";
+   #endif
+    undoBtn_.setTooltip(tr("Rückgängig") + " (" + cmd + "Z)");
+    redoBtn_.setTooltip(tr("Wiederholen") + " (" + shiftCmd + "Z)");
+    openBtn_.setTooltip(tr("Öffnen …") + " (" + cmd + "O)");
+    saveBtn_.setTooltip(tr("Sichern") + " (" + cmd + "S)");
     helpBtn_.setTooltip(tr("Hilfe"));
     recordBtn_.setTooltip(tr("Lautsprechersignale aufnehmen"));
 }
@@ -3098,6 +3174,21 @@ bool MainComponent::keyPressed(const juce::KeyPress& k) {
         dynamic_cast<juce::TextEditor*>(juce::Component::getCurrentlyFocusedComponent()) == nullptr) {
         removeSource(selSource_);
         return true;
+    }
+    const bool typing = dynamic_cast<juce::TextEditor*>(juce::Component::getCurrentlyFocusedComponent()) != nullptr;
+    if (!typing && !calibrating_ && intro_ == nullptr && help_ == nullptr && about_ == nullptr &&
+        (step_ == StepSources || step_ == StepSpeakers) && !k.getModifiers().isCommandDown() && !k.getModifiers().isAltDown()) {
+        // Arrow keys: 0.1 m, with Shift 0.5 m, the grid of dragging with Shift.
+        const float d = k.getModifiers().isShiftDown() ? 0.5f : 0.1f;
+        const int c = k.getKeyCode();
+        if (c == juce::KeyPress::leftKey) { nudgeSelection(-d, 0.0f); return true; }
+        if (c == juce::KeyPress::rightKey) { nudgeSelection(d, 0.0f); return true; }
+        if (c == juce::KeyPress::upKey) { nudgeSelection(0.0f, d); return true; }
+        if (c == juce::KeyPress::downKey) { nudgeSelection(0.0f, -d); return true; }
+        // M and S: mute and solo of the selected source or speaker, as in most DAWs.
+        const int sel = step_ == StepSources ? selSource_ : selSpeaker_;
+        if (sel >= 0 && (c == 'm' || c == 'M')) { sidebar_.onToggle(sel, 0); return true; }
+        if (sel >= 0 && (c == 's' || c == 'S')) { sidebar_.onToggle(sel, 1); return true; }
     }
     return false; // other shortcuts are commands, see getCommandInfo()
 }

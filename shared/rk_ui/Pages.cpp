@@ -347,7 +347,7 @@ void buildRoomPage(FormPage& page, PageContext ctx) {
     page.add(std::make_unique<SectionHeader>(tr("Nachhallzeit"), tr("Wie lange der Raum nachklingt, bis er um 60 dB leiser ist: Tiefen bei 100 Hz, Mitten bei 1 kHz, Höhen bei 8 kHz. Die Höhen klingen höchstens so lange wie die Mitten. Die Punkte lassen sich auch in der Kurve ziehen.")), 26);
     const juce::String bandNames[3] = {tr("Tiefen"), tr("Mitten"), tr("Höhen")};
     for (int b = 0; b < 3; ++b) {
-        auto* sl = page.add(std::make_unique<ParamSlider>(bandNames[b], 0.1, 12, 0.05, "s", 1, 0.1), 32);
+        auto* sl = page.add(std::make_unique<ParamSlider>(bandNames[b], 0.1, 12, 0.01, "s", 1, 0.1), 32);
         sl->setSkewForCentre(2.0);
         sl->setValue(reverbBandRt(s.reverb, b));
         sl->onChange = set([sl, b](Scene& sc) { setReverbBandRt(sc.reverb, b, (float)sl->getValue()); });

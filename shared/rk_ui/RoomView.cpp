@@ -34,6 +34,8 @@ RoomView::RoomView() : switch_(juce::StringArray{tr("Oben"), tr("Vorne"), tr("Ge
             setSelectedSpeaker(i);
             if (onSpeakerSelected) onSpeakerSelected(i);
         };
+        v->onSourceMenu = [this](int i, juce::Rectangle<int> area) { if (onSourceMenu) onSourceMenu(i, area); };
+        v->onSpeakerMenu = [this](int i, juce::Rectangle<int> area) { if (onSpeakerMenu) onSpeakerMenu(i, area); };
         addChildComponent(*v);
     }
     view3d_.onSourceSelected = [this](int i) {
