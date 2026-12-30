@@ -34,6 +34,10 @@ Every source has a directivity and an orientation. When it points away from the 
 
 Before the limiter sits a 3D compressor. It measures the loudest output and lowers all speakers by the same amount, so the spatial image stays in place. Then a limiter caps every output at the set ceiling.
 
+## EQ
+
+Sources, single speakers and all speakers together each have six bands, built as state variable filters in double precision. Changes ramp to the new coefficients over 10 ms, so dragging and switching do not click. The EQ of a source sits before panning, reverb send and sub send, the EQ of the speakers before delay, level and compressor.
+
 ## Subwoofer and bass management
 
 Every source feeds the subwoofer through its sub send (−∞ by default). The position and distance of the source have no influence on it. The subwoofer gets a low-pass at the crossover frequency (40 to 200 Hz, 80 Hz by default, 4th order Linkwitz-Riley). Without bass management (the default) the main speakers run full range and the subwoofer adds to them. Switched on, the main speakers get the matching high-pass, so the bass only comes from the subwoofer.

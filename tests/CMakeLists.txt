@@ -20,6 +20,7 @@ if(RK_BUILD_TESTS)
         test_binaural.cpp
         test_rt_swap.cpp
         test_engine.cpp
+        test_eq.cpp
         test_stress.cpp
         test_speaker_processor.cpp
         test_bridge.cpp

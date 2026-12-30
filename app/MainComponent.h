@@ -11,6 +11,7 @@
 #include "Updater.h"
 #include "Calibration.h"
 
+#include <rk_ui/EqEditor.h>
 #include <rk_ui/Pages.h>
 #include <rk_ui/ReverbPanel.h>
 #include <rk_ui/RoomView.h>

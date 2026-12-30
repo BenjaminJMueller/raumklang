@@ -10,6 +10,7 @@
 
 #include "rk/binaural.hpp"
 #include "rk/dsp.hpp"
+#include "rk/eq.hpp"
 #include "rk/layout.hpp"
 #include "rk/panners.hpp"
 #include "rk/reverb.hpp"
@@ -45,6 +46,8 @@ struct SourceControl {
     /// How much of the source goes to the subwoofers (low-passed at the crossover frequency).
     /// Independent of position and distance: panning never changes the sub. -80 dB or less is off.
     std::atomic<float> subSendDb{-80.0f};
+    /// Shapes everything the source gives off: direct sound, reverb send and sub send.
+    EqControl eq;
     std::atomic<bool> mute{false};
     std::atomic<bool> solo{false};
     std::atomic<uint32_t> version{0};
@@ -112,6 +115,12 @@ public:
     void setSpeakerSilenced(int speaker, bool silenced) noexcept {
         if (speaker >= 0 && speaker < kMaxSpeakers) speakerOff_[static_cast<size_t>(speaker)].store(silenced, std::memory_order_relaxed);
     }
+    /// Equaliser of one speaker output, and one for all speakers together. Both correct real
+    /// loudspeakers and their room, so they do not act on headphones. One non-audio thread.
+    void setSpeakerEq(int speaker, const EqSettings& s) noexcept {
+        if (speaker >= 0 && speaker < kMaxSpeakers) speakerEq_[static_cast<size_t>(speaker)].set(s);
+    }
+    void setMasterEq(const EqSettings& s) noexcept { masterEq_.set(s); }
     /// Which speakers to silence for the given mute and solo states (any solo hears only the soloed ones).
     static std::vector<bool> silencedSpeakers(const SpeakerLayout& layout);
     void setReverb(const ReverbParams& p) noexcept;
@@ -149,6 +158,7 @@ private:
     void processChunk(const float* const* inputs, int numInputs, float* const* outputs, int numOutputs,
                       int offset, int n) noexcept;
     void resetSourceState() noexcept;
+    void resetSpeakerEq() noexcept;
     void resetBassFilters() noexcept; // high-passes of the main speakers
 
     double sampleRate_ = 48000.0;
@@ -166,6 +176,8 @@ private:
     mutable uint64_t keySerial_ = 0; // makes every headphone runtime unique (config mutex held)
 
     std::array<SourceControl, kMaxSources> sources_;
+    std::array<EqControl, kMaxSpeakers> speakerEq_;
+    EqControl masterEq_;
 
     // Reverb parameters are a small POD guarded by a seqlock-like version counter.
     std::atomic<uint32_t> reverbVersion_{0};
@@ -192,6 +204,7 @@ private:
         float dopplerTarget = 0.0f;
         float sendCur = 0.0f;
         float subCur = 0.0f;
+        EqFilter eq;
         bool hadSignal = false;
     };
     std::vector<SourceState> state_;
@@ -224,6 +237,7 @@ private:
     struct Lr4State { double z[2][2] = {}; };
     std::array<Lr4State, kMaxSpeakers> mainHp_{};
     Lr4State subLp_;
+    std::array<EqFilter, kMaxSpeakers> speakerEqFilter_{}, masterEqFilter_{};
     float bmCur_ = 0.0f;  // blend of the bass management, ramps on and off without clicks
     int subHold_ = 0;     // samples the sub low-pass keeps running after the last send
 

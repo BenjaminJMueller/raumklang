@@ -5,6 +5,7 @@ add_library(rk_core STATIC
     src/reverb.cpp
     src/binaural.cpp
     src/engine.cpp
+    src/eq.cpp
     src/speaker_processor.cpp
     src/bridge.cpp
     src/calibration.cpp

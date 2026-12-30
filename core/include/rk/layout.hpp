@@ -1,6 +1,7 @@
 // Raumklang core: loudspeaker layouts and presets.
 #pragma once
 
+#include "rk/eq.hpp"
 #include "rk/math.hpp"
 
 #include <string>
@@ -28,6 +29,9 @@ struct Speaker {
     /// Engine::setSpeakerSilenced, not from the config, so toggling never rebuilds anything.
     bool mute = false;
     bool solo = false;
+    /// Corrects this speaker. The engine takes it via Engine::setSpeakerEq, not from the config,
+    /// so dragging a band never rebuilds anything.
+    EqSettings eq;
     /// Device output (0-based) the speaker plays on. kOutputAuto = same as its number,
     /// kOutputNone = rendered (also for the DAW) but not sent to the audio interface.
     int output = -1;

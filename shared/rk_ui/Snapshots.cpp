@@ -70,6 +70,7 @@ void blendSnapshot(Scene& out, const Scene& from, const Snapshot& to, float t) {
         o.subSendDb = lerp(a.subSendDb, b.subSendDb, t);
         o.distanceAmount = lerp(a.distanceAmount, b.distanceAmount, t);
         o.directivity = lerp(a.directivity, b.directivity, t);
+        if (b.eqStored) o.eq = rk::blendEq(a.eq, b.eq, t);
         // Turn the short way round.
         float dy = std::fmod(b.yawDeg - a.yawDeg + 540.0f, 360.0f) - 180.0f;
         if (!std::isfinite(dy)) dy = 0.0f;

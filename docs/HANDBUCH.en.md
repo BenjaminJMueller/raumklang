@@ -27,7 +27,7 @@ Raumklang checks the setup and chooses the panning method. If the speakers stand
 
 A source is an input of the audio interface, a DAW track, an audio file or a test signal (pink noise, sine, clicks). Drag it in the view or set azimuth, elevation and distance. A double-click on a slider resets it, a double-click on the value lets you type.
 
-The sound settings are level, width, reverb send, sub send and distance effect. Under *Radiation* a source gets a directivity and an orientation. When it points away from the listening position, the direct sound becomes quieter and duller.
+The sound settings are level, width, reverb send, sub send and distance effect. The EQ of a source has six bands and also acts on the reverb send and sub send. Band 1 is prepared as a high-pass. Under *Radiation* a source gets a directivity and an orientation. When it points away from the listening position, the direct sound becomes quieter and duller.
 
 Raumklang plays audio files (WAV, AIFF, FLAC, Ogg, MP3) without a DAW. Drop files on the window or choose “Audio file …” under *Input*. Dropping creates one source per channel. All files start together and stay sample-aligned. Play and stop are at the top next to the record button, the space bar starts and pauses. With *Loop* a file runs endlessly, otherwise once. *Play when opened* starts playback with the project, for example for installations. The project stores where the files are, not their contents. If they are in the same folder as the project, Raumklang also finds them on another computer.
 
@@ -46,6 +46,8 @@ This step has the audio device, sample rate, buffer and the routing of the speak
 *Listen on* sets where Raumklang plays. *Speakers* sends every speaker to its output on the audio interface. *Headphones, system* renders the configured speakers binaurally, each from its direction, so a mix can be prepared away from the system. *Headphones, free* renders the sources binaurally around the head, independent of the layout.
 
 *HRTF* offers the built-in head model, the dummy heads KU 100 and KEMAR and your own SOFA file. The file can also be dropped onto the window. If it is in the same folder as the project, Raumklang finds it on another computer too.
+
+A parametric EQ with six bands is available per speaker in the *Speakers* step and for all speakers together here. Both act only when playing on speakers. Drag the points in the curve, a double-click switches a band on or off. The filters are bell, low shelf, high shelf, high-pass and low-pass.
 
 The 3D compressor controls all speakers together, so the spatial image stays intact. After it, the limiter caps every output.
 

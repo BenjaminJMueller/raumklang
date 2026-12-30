@@ -27,7 +27,7 @@ Raumklang prüft den Aufbau und wählt das Panning-Verfahren. Stehen die Lautspr
 
 Eine Quelle ist ein Eingang des Audio-Interfaces, eine DAW-Spur, eine Audiodatei oder ein Testsignal (rosa Rauschen, Sinuston, Klicks). Sie lässt sich in der Ansicht ziehen oder über Azimut, Elevation und Abstand setzen. Ein Doppelklick auf einen Regler setzt ihn zurück, ein Doppelklick auf den Wert erlaubt die Eingabe.
 
-Zum Klang gehören Pegel, Breite, Hall-Send, Sub-Send und Distanzeffekt. Unter *Abstrahlverhalten* bekommt die Quelle eine Richtwirkung und eine Ausrichtung. Zeigt sie vom Hörplatz weg, wird der Direktschall leiser und dumpfer.
+Zum Klang gehören Pegel, Breite, Hall-Send, Sub-Send und Distanzeffekt. Der EQ einer Quelle hat sechs Bänder und wirkt auch auf Hall-Send und Sub-Send. Band 1 ist als Hochpass vorbereitet. Unter *Abstrahlverhalten* bekommt die Quelle eine Richtwirkung und eine Ausrichtung. Zeigt sie vom Hörplatz weg, wird der Direktschall leiser und dumpfer.
 
 Audiodateien (WAV, AIFF, FLAC, Ogg, MP3) spielt Raumklang ohne DAW. Dateien im Fenster ablegen oder unter *Eingang* „Audiodatei …“ wählen. Beim Ablegen entsteht je Kanal eine Quelle. Alle Dateien starten gemeinsam und bleiben aufs Sample zusammen. Wiedergabe und Stopp liegen oben neben der Aufnahme, die Leertaste startet und pausiert. Mit *Schleife* läuft eine Datei endlos, sonst einmal. *Beim Öffnen abspielen* startet die Wiedergabe mit dem Projekt, etwa für Installationen. Das Projekt speichert den Ort der Dateien, nicht deren Inhalt. Liegen sie im selben Ordner wie das Projekt, findet Raumklang sie auch auf einem anderen Rechner.
 
@@ -46,6 +46,8 @@ Hier stehen Audiogerät, Abtastrate, Puffer und das Routing der Lautsprecher auf
 *Hören über* bestimmt, wohin Raumklang spielt. *Lautsprecher* gibt jeden Lautsprecher über seinen Ausgang am Audio-Interface aus. *Kopfhörer, Anlage* bildet die eingerichteten Lautsprecher binaural nach, jeden aus seiner Richtung. So lässt sich ein Mix ohne die Anlage vorbereiten. *Kopfhörer, frei* rechnet die Quellen direkt binaural um den Kopf, unabhängig vom Layout.
 
 Unter *HRTF* steht die Wahl zwischen dem eingebauten Kopfmodell, den Kunstköpfen KU 100 und KEMAR und einer eigenen SOFA-Datei. Die Datei lässt sich auch auf das Fenster ziehen. Liegt sie im selben Ordner wie das Projekt, findet Raumklang sie auch auf einem anderen Rechner.
+
+Ein parametrischer EQ mit sechs Bändern steht je Lautsprecher im Schritt *Lautsprecher* und für alle Lautsprecher gemeinsam hier. Beide wirken nur bei der Ausgabe über Lautsprecher. Punkte in der Kurve lassen sich ziehen, ein Doppelklick schaltet ein Band ein oder aus. Als Filter stehen Glocke, Low Shelf, High Shelf, Hochpass und Tiefpass zur Wahl.
 
 Der 3D-Kompressor regelt alle Lautsprecher gemeinsam, damit die räumliche Abbildung erhalten bleibt. Danach begrenzt der Limiter jeden Ausgang.
 

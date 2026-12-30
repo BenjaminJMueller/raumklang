@@ -626,6 +626,50 @@ void filePlayer() {
     dir.deleteRecursively();
 }
 
+void equaliser() {
+    rkui::Scene s;
+    s.sources.resize(2);
+    rkui::assignSourceIds(s);
+    const auto old = juce::JSON::parse(rkui::sceneToJson(s)); // before anyone touched an EQ
+    EXPECT(!old.hasProperty("masterEq"));
+
+    rk::EqSettings eq;
+    eq.bands[0].on = true;
+    eq.bands[3] = {true, rk::EqType::LowPass, 2500.0f, -4.5f, 2.0f};
+    s.sources[1].eq = eq;
+    s.layout.speakers[2].eq = eq;
+    s.masterEq = eq;
+    rkui::Scene back;
+    EXPECT(rkui::sceneFromJson(rkui::sceneToJson(s), back));
+    EXPECT(back.sources[1].eq == eq && back.sources[0].eq == rk::EqSettings());
+    EXPECT(back.layout.speakers[2].eq == eq && back.layout.speakers[1].eq == rk::EqSettings());
+    EXPECT(back.masterEq == eq);
+
+    // Changing the radius keeps the correction of the speakers.
+    back.radius = 4.0f;
+    EXPECT(rkui::regenerateLayout(back) && back.layout.speakers[2].eq == eq);
+
+    // A snapshot recalls the EQ. One from a version without EQ leaves it alone.
+    rkui::Snapshot flat = rkui::captureSnapshot(back, {}, "1", 0.0f);
+    flat.sources[1].eq = {};
+    rkui::Scene out;
+    rkui::blendSnapshot(out, back, flat, 1.0f);
+    EXPECT(out.sources[1].eq == rk::EqSettings());
+    back.snapshots = {flat};
+    auto v = juce::JSON::parse(rkui::sceneToJson(back));
+    for (auto& x : *v["snapshots"][0]["sources"].getArray()) x.getDynamicObject()->removeProperty("eq");
+    rkui::Scene legacy;
+    EXPECT(rkui::sceneFromJson(juce::JSON::toString(v), legacy));
+    EXPECT(rkui::sceneFromJson(rkui::sceneToJson(legacy), legacy)); // still known after saving again
+    rkui::blendSnapshot(out, legacy, legacy.snapshots[0], 1.0f);
+    EXPECT(out.sources[1].eq == eq);
+
+    // Damaged values.
+    v.getDynamicObject()->setProperty("masterEq", juce::JSON::parse(R"([1, null, {"band":0}, {"band":99,"on":true}, {"band":2,"on":true,"type":"x","freqHz":-1e30,"gainDb":1e30,"q":"a"}])"));
+    EXPECT(rkui::sceneFromJson(juce::JSON::toString(v), legacy));
+    EXPECT(legacy.masterEq.numActive() == 1 && legacy.masterEq.bands[1].freqHz == rk::kEqMinHz && legacy.masterEq.bands[1].gainDb == rk::kEqMaxGainDb);
+}
+
 void snapshotSourceIds() {
     // Three sources with different levels, stored in a snapshot.
     rkui::Scene s;
@@ -1055,6 +1099,7 @@ int main() {
     surveys();
     snapshots();
     snapshotSourceIds();
+    equaliser();
     filePlayer();
     sofaFiles();
     motions();

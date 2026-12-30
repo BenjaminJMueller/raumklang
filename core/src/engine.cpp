@@ -141,6 +141,7 @@ void Engine::prepare(double sampleRate, int maxBlockSize) {
     for (auto& l : limiter_) l.prepare(sampleRate_);
     compressor_.prepare(sampleRate_);
     resetBassFilters();
+    resetSpeakerEq();
     subLp_ = Lr4State{};
     bmCur_ = 0.0f;
     subHold_ = 0;
@@ -240,8 +241,10 @@ void Engine::resetSourceState() noexcept {
         st.dopplerSlot = -1;
         st.sendCur = 0.0f;
         st.subCur = 0.0f;
+        st.eq.reset();
         st.hadSignal = false;
     }
+    resetSpeakerEq();
     dopplerUsed_.fill(false);
     resetBassFilters();
     subLp_ = Lr4State{};
@@ -298,6 +301,11 @@ void lr4(State& st, const BiquadD& q, float* buf, int n) noexcept {
 
 void Engine::resetBassFilters() noexcept {
     for (auto& f : mainHp_) f = Lr4State{};
+}
+
+void Engine::resetSpeakerEq() noexcept {
+    for (auto& f : speakerEqFilter_) f.reset();
+    for (auto& f : masterEqFilter_) f.reset();
 }
 
 void Engine::process(const float* const* inputs, int numInputs, float* const* outputs, int numOutputs,
@@ -483,6 +491,7 @@ void Engine::processChunk(const float* const* inputs, int numInputs, float* cons
             st.hadSignal = false;
             st.airState = 0.0f;
             st.dirState = 0.0f;
+            st.eq.reset();
             if (st.dopplerSlot >= 0) { dopplerUsed_[static_cast<size_t>(st.dopplerSlot)] = false; st.dopplerSlot = -1; }
             continue;
         }
@@ -506,6 +515,8 @@ void Engine::processChunk(const float* const* inputs, int numInputs, float* cons
             st.airState = sanitizeSample(y);
         }
         storeMax(srcPeak_[static_cast<size_t>(s)], peak);
+
+        st.eq.process(c.eq, sampleRate_, x, n);
 
         // Doppler: read the source back from a delay line as long as its distance.
         const bool wantDoppler = c.doppler.load(std::memory_order_relaxed);
@@ -673,11 +684,20 @@ void Engine::processChunk(const float* const* inputs, int numInputs, float* cons
         }
     }
 
-    // ---- 8. speaker test signal, calibration gain and delay -----------------------
+    // ---- 8. speaker test signal, EQ, calibration gain and delay -----------------------
     const int test = speakerTest.load(std::memory_order_relaxed);
     if (test >= 0 && test < numSpk) {
         float* buf = mixPtr_[static_cast<size_t>(test)];
         for (int i = 0; i < n; ++i) buf[i] += testNoise_.next();
+    }
+    if (rt->headphones) {
+        resetSpeakerEq();
+    } else {
+        for (int m = 0; m < numSpk; ++m) {
+            const size_t mi = static_cast<size_t>(m);
+            masterEqFilter_[mi].process(masterEq_, sampleRate_, mixPtr_[mi], n);
+            speakerEqFilter_[mi].process(speakerEq_[mi], sampleRate_, mixPtr_[mi], n);
+        }
     }
     for (int m = 0; m < numSpk; ++m) {
         float* buf = mixPtr_[static_cast<size_t>(m)];

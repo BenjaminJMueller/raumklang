@@ -43,7 +43,7 @@ std::vector<HelpTopic> helpTopics() {
              "# Tastatur\n"
              "Pfeiltasten verschieben die ausgewählte Quelle um 0,1 m, mit Umschalttaste um 0,5 m. M schaltet sie stumm, S solo, Entf entfernt sie.\n"
              "# Klang\n"
-             "Pegel, Breite, Hall-Send und Sub-Send je Quelle. Abstrahlung: Bei 100 % ist der Direktschall nach hinten 12 dB leiser und dumpfer. Doppler verzögert die Quelle um die Schalllaufzeit ihres Abstands (2,9 ms pro Meter), bei Bewegung ändert sich die Tonhöhe.\n"
+             "Pegel, Breite, Hall-Send, Sub-Send und EQ je Quelle. Abstrahlung: Bei 100 % ist der Direktschall nach hinten 12 dB leiser und dumpfer. Doppler verzögert die Quelle um die Schalllaufzeit ihres Abstands (2,9 ms pro Meter), bei Bewegung ändert sich die Tonhöhe.\n"
              "# Bewegung\n"
              "Kreisbahn, Acht, Pendel, Spirale, Auf und ab oder Zufällig. Jedes Muster beginnt an der aktuellen Position.")},
         {tr("Raum"),

@@ -67,6 +67,11 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
             s.reverbSendDb = r.f32();
             s.subSendDb = r.f32();
             s.distanceAmount = r.f32();
+            rk::EqSettings eq;
+            for (int b = 0; b < 2; ++b) eq.bands[r.u8() % rk::kEqBands] = {true, static_cast<rk::EqType>(r.u8() % 6), r.f32(), r.f32(), r.f32()};
+            s.eq.set(eq);
+            engine.setSpeakerEq(r.u8(), eq);
+            engine.setMasterEq(eq);
             s.touch();
             break;
         }

@@ -39,6 +39,7 @@ bool sanitize(SpeakerLayout& layout) {
         fix(s.aim.z, -1.0e3f, 1.0e3f, 0.0f);
         fix(s.gainDb, -60.0f, 12.0f, 0.0f);
         fix(s.delayMs, 0.0f, 500.0f, 0.0f);
+        if (sanitize(s.eq)) changed = true;
         if (s.group < 0 || s.group > 63) { s.group = std::clamp(s.group, 0, 63); changed = true; }
         if (s.name.size() > 64) { s.name.resize(64); changed = true; }
     }
