@@ -156,6 +156,11 @@ juce::var sourceToVar(const SourceInfo& x) {
     so->setProperty("name", x.name);
     so->setProperty("input", x.inputChannel);
     so->setProperty("test", static_cast<int>(x.test));
+    if (x.file.isNotEmpty()) {
+        so->setProperty("file", x.file);
+        so->setProperty("fileChannel", x.fileChannel);
+        so->setProperty("fileLoop", x.fileLoop);
+    }
     so->setProperty("position", vec(x.position));
     so->setProperty("gainDb", x.gainDb);
     so->setProperty("spread", x.spread);
@@ -179,6 +184,9 @@ SourceInfo sourceFromVar(const juce::var& e, int index) {
     x.name = getS(e, "name", juce::String("Quelle") + " " + juce::String(index + 1));
     x.inputChannel = getI(e, "input", 0, 0, 63);
     x.test = static_cast<TestSignal>(getI(e, "test", 0, 0, 3));
+    x.file = getS(e, "file", {}, 2048);
+    x.fileChannel = getI(e, "fileChannel", 0, 0, 64);
+    x.fileLoop = getB(e, "fileLoop", true);
     x.position = getVec(e, "position", {0, 2, 0});
     x.gainDb = getF(e, "gainDb", 0.0f, -80.0f, 12.0f);
     x.spread = getF(e, "spread", 0.0f, 0.0f, 1.0f);
@@ -330,6 +338,7 @@ juce::var sceneToVar(const Scene& s) {
     o->setProperty("binaural", s.binaural);
     o->setProperty("hrtfMeasured", s.hrtfMeasured);
     if (s.hrtfFile.isNotEmpty()) o->setProperty("hrtfFile", s.hrtfFile);
+    o->setProperty("playOnOpen", s.playOnOpen);
     juce::Array<juce::var> src;
     for (const auto& x : s.sources) src.add(sourceToVar(x));
     o->setProperty("sources", src);
@@ -379,6 +388,7 @@ Scene sceneFromVar(const juce::var& v) {
     s.binaural = getB(v, "binaural", false);
     s.hrtfMeasured = getB(v, "hrtfMeasured", false);
     s.hrtfFile = getS(v, "hrtfFile", {}, 2048);
+    s.playOnOpen = getB(v, "playOnOpen", false);
     if (const auto* a = v.getProperty("sources", juce::var()).getArray()) {
         for (const auto& e : *a) {
             if (static_cast<int>(s.sources.size()) >= kMaxSceneSources) break;

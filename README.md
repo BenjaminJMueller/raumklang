@@ -13,7 +13,7 @@ Raumklang ist eine frühe Version (0.1) und [mit KI entwickelt](#mit-ki-entwicke
 ## Was Raumklang kann
 
 - Aufbauten von Stereo bis 7.1.4, Ring, Kuppel, Würfel und Donut als Vorlage, oder bis zu 128 frei platzierte Lautsprecher, auch ohne zentralen Hörplatz
-- Bis zu 64 Quellen aus Eingängen des Audio-Interfaces, Testsignalen und DAW-Spuren
+- Bis zu 64 Quellen aus Eingängen des Audio-Interfaces, DAW-Spuren, Audiodateien und Testsignalen
 - Panning mit VBAP, DBAP oder Ambisonics 3. Ordnung, passend zum Aufbau gewählt
 - Hall mit fünf Raumtypen und getrennter Nachhallzeit für Tiefen, Mitten und Höhen
 - Lautsprecher einmessen mit einem Messmikrofon, Positionen auch mit dem LiDAR-Sensor eines iPhones

@@ -82,6 +82,9 @@ void blendSnapshot(Scene& out, const Scene& from, const Snapshot& to, float t) {
             o.orbitSpeed = b.orbitSpeed;
             o.inputChannel = b.inputChannel;
             o.test = b.test;
+            o.file = b.file;
+            o.fileChannel = b.fileChannel;
+            o.fileLoop = b.fileLoop;
         }
     }
     const rk::ReverbParams& ra = from.reverb;

@@ -559,6 +559,9 @@ MainComponent::MainComponent()
     openBtn_.onClick = [this] { openProject(); };
     saveBtn_.onClick = [this] { saveProject(); };
     helpBtn_.onClick = [this] { showHelpMenu(); };
+    transport_.onPlayPause = [this] { togglePlayback(); };
+    transport_.onStop = [this] { host_.files.stop(); };
+    addChildComponent(transport_);
     recordBtn_.onClick = [this] { toggleRecording(); };
     addAndMakeVisible(recordBtn_);
     addBtn_->onClick = [this] { if (step_ == StepSpeakers) addSpeaker(); else addSource(); };
@@ -814,7 +817,7 @@ void MainComponent::ensureInputs() {
 void MainComponent::applyScene(bool structural) {
     rkui::assignSourceIds(scene_); // new and duplicated sources
     for (const auto& s : scene_.sources)
-        if (s.test == rkui::TestSignal::Off) {
+        if (s.test == rkui::TestSignal::Off && s.file.isEmpty()) {
             juce::MessageManager::callAsync([sp = juce::Component::SafePointer<MainComponent>(this)] { if (sp) sp->ensureInputs(); });
             break;
         }
@@ -824,13 +827,16 @@ void MainComponent::applyScene(bool structural) {
         if (scene_.headphones && scene_.hrtfMeasured && hrirsPath_ == scene_.hrtfFile) cfg.hrirs = hrirs_;
         host_.engine.setConfig(cfg);
     }
+    std::vector<FilePlayer::Track> tracks;
+    for (const auto& s : scene_.sources) tracks.push_back({s.file, s.fileChannel, s.fileLoop});
+    host_.files.setTracks(tracks);
     for (int i = 0; i < rkui::kMaxSceneSources; ++i) {
         auto& c = host_.engine.source(i);
         if (i < (int)scene_.sources.size()) {
             const auto& s = scene_.sources[(size_t)i];
-            const bool test = s.test != rkui::TestSignal::Off;
-            host_.testSignal[(size_t)i].store(static_cast<int>(s.test));
-            c.inputChannel = test ? AudioHost::kGeneratorBase + i : s.inputChannel;
+            const bool test = s.test != rkui::TestSignal::Off, file = s.file.isNotEmpty();
+            host_.testSignal[(size_t)i].store(file ? 0 : static_cast<int>(s.test));
+            c.inputChannel = test || file ? AudioHost::kGeneratorBase + i : s.inputChannel;
             c.gainDb = s.gainDb;
             c.spread = s.spread;
             c.reverbSendDb = s.reverbSendDb;
@@ -1017,6 +1023,7 @@ void MainComponent::redo() {
 void MainComponent::loadScene(const rkui::Scene& s, bool resetHistory) {
     scene_ = s;
     if (resetHistory) {
+        host_.files.stop(); // another project
         undo_.clear();
         redo_.clear();
         committed_ = rkui::sceneToJson(scene_);
@@ -1024,6 +1031,7 @@ void MainComponent::loadScene(const rkui::Scene& s, bool resetHistory) {
     selSource_ = scene_.sources.empty() ? -1 : juce::jlimit(0, (int)scene_.sources.size() - 1, juce::jmax(0, selSource_));
     selSpeaker_ = juce::jmin(selSpeaker_, (int)scene_.layout.speakers.size() - 1);
     applyScene(true);
+    if (resetHistory && scene_.playOnOpen) host_.files.play();
     rkui::writeSharedSetup(scene_);
     refreshAll();
 }
@@ -1054,7 +1062,9 @@ void MainComponent::refreshAll() {
 juce::String MainComponent::sourceSubtitle(int i) const {
     const auto& s = scene_.sources[(size_t)i];
     juce::String in;
-    switch (s.test) {
+    if (s.file.isNotEmpty() && !host_.files.info(i).ok) return tr("Datei fehlt") + ": " + fileNameOf(s.file);
+    if (s.file.isNotEmpty()) in = fileNameOf(s.file);
+    else switch (s.test) {
     case rkui::TestSignal::Pink: in = tr("Rosa Rauschen"); break;
     case rkui::TestSignal::Sine: in = tr("Sinuston"); break;
     case rkui::TestSignal::Clicks: in = tr("Klicks"); break;
@@ -1535,7 +1545,7 @@ void MainComponent::buildSourcesPage() {
     if (selSource_ < 0 || selSource_ >= (int)scene_.sources.size()) {
         auto card = std::make_unique<rkui::StatusCard>();
         card->set(rkui::StatusCard::Kind::Info, tr("Noch keine Quelle"),
-                  tr("Eine Quelle ist ein Eingang des Audio-Interfaces oder ein Testklang. Spuren aus der DAW kommen über das Plugin „Raumklang Quelle“."));
+                  tr("Eine Quelle ist ein Eingang des Audio-Interfaces, eine Audiodatei oder ein Testklang. Spuren aus der DAW kommen über das Plugin „Raumklang Quelle“."));
         const int cardH = card->idealHeight(juce::jmax(200, inspector_.getWidth() - 24));
         inspector_.add(std::move(card), cardH);
         auto* add = inspector_.add(rkui::makeButton("+ " + tr("Quelle hinzufügen"), true), 32);
@@ -1545,7 +1555,7 @@ void MainComponent::buildSourcesPage() {
     const int i = selSource_;
     rkui::SourceInfo& s = scene_.sources[(size_t)i];
     inspector_.add(std::make_unique<rkui::SectionHeader>(tr("Quelle") + " " + juce::String(i + 1),
-                                                         tr("Eine Quelle ist ein Eingang deines Audio-Interfaces oder ein eingebauter Testklang zum Ausprobieren.")), 26);
+                                                         tr("Eine Quelle ist ein Eingang deines Audio-Interfaces, eine Audiodatei oder ein eingebauter Testklang. Audiodateien lassen sich auch auf das Fenster ziehen.")), 26);
     auto* name = inspector_.add(std::make_unique<rkui::TextRow>(tr("Name")), 34);
     name->editor().setText(s.name, false);
     name->onCommit = [this, i](const juce::String& t) {
@@ -1561,17 +1571,67 @@ void MainComponent::buildSourcesPage() {
     inputs.add(tr("Testsignal") + ": " + tr("Rosa Rauschen"));
     inputs.add(tr("Testsignal") + ": " + tr("Sinuston"));
     inputs.add(tr("Testsignal") + ": " + tr("Klicks"));
+    inputs.add(tr("Audiodatei …"));
     auto* input = inspector_.add(std::make_unique<rkui::ChoiceRow>(tr("Eingang"), inputs), 36);
-    input->box().setSelectedItemIndex(s.test != rkui::TestSignal::Off ? numIn + (int)s.test - 1 : juce::jmin(s.inputChannel, numIn - 1), juce::dontSendNotification);
+    const bool isFile = s.file.isNotEmpty();
+    input->box().setSelectedItemIndex(isFile ? numIn + 3 : s.test != rkui::TestSignal::Off ? numIn + (int)s.test - 1 : juce::jmin(s.inputChannel, numIn - 1), juce::dontSendNotification);
     input->onChange = [this, i, numIn](int idx) {
         if (i >= (int)scene_.sources.size()) return;
         auto& src = scene_.sources[(size_t)i];
+        if (idx == numIn + 3) return chooseAudioFile(i);
+        const bool hadFile = src.file.isNotEmpty();
+        src.file.clear();
         if (idx < numIn) { src.test = rkui::TestSignal::Off; src.inputChannel = idx; }
         else src.test = static_cast<rkui::TestSignal>(idx - numIn + 1);
         applyScene(false);
         commit();
         refreshSidebar();
+        if (hadFile) juce::MessageManager::callAsync([sp = juce::Component::SafePointer<MainComponent>(this)] { if (sp) sp->refreshAll(); });
     };
+    if (isFile) {
+        const auto info = host_.files.info(i);
+        if (!info.ok) {
+            auto card = std::make_unique<rkui::StatusCard>();
+            card->set(rkui::StatusCard::Kind::Warn, info.error, s.file);
+            const int cardH = card->idealHeight(juce::jmax(200, inspector_.getWidth() - 24));
+            inspector_.add(std::move(card), cardH);
+        }
+        const juce::String detail = !info.ok ? tr("Datei wählen")
+            : RecordButton::timeText(info.seconds) + ", " + rkui::num((float)(info.sampleRate / 1000.0), std::fmod(info.sampleRate, 1000.0) == 0.0 ? 0 : 1) + " kHz, " +
+                  (info.channels == 1 ? juce::String("Mono") : juce::String(info.channels) + " " + tr("Kanäle"));
+        auto list = std::make_unique<rkui::ActionList>(std::vector<rkui::ActionList::Action>{{fileNameOf(s.file), detail, [this, i] { chooseAudioFile(i); }}});
+        const int listH = list->idealHeight();
+        inspector_.add(std::move(list), listH);
+        if (info.channels > 1) {
+            juce::StringArray channels{tr("Alle, mono summiert")};
+            for (int c = 1; c <= info.channels; ++c) channels.add(tr("Kanal") + " " + juce::String(c));
+            auto* channel = inspector_.add(std::make_unique<rkui::ChoiceRow>(tr("Kanal"), channels), 36);
+            channel->box().setSelectedItemIndex(juce::jlimit(0, info.channels, s.fileChannel), juce::dontSendNotification);
+            channel->onChange = [this, i](int c) {
+                if (i >= (int)scene_.sources.size()) return;
+                scene_.sources[(size_t)i].fileChannel = c;
+                applyScene(false);
+                commit();
+            };
+        }
+        auto* loop = inspector_.add(std::make_unique<juce::ToggleButton>(tr("Schleife")), 28);
+        loop->setToggleState(s.fileLoop, juce::dontSendNotification);
+        loop->setTooltip(tr("Die Datei beginnt am Ende ohne Lücke von vorn. Sonst spielt sie einmal."));
+        loop->onClick = [this, i, loop] {
+            if (i >= (int)scene_.sources.size()) return;
+            scene_.sources[(size_t)i].fileLoop = loop->getToggleState();
+            applyScene(false);
+            commit();
+        };
+        auto* autoplay = inspector_.add(std::make_unique<juce::ToggleButton>(tr("Beim Öffnen abspielen")), 28);
+        autoplay->setToggleState(scene_.playOnOpen, juce::dontSendNotification);
+        autoplay->setTooltip(tr("Gilt für das ganze Projekt: Alle Audiodateien starten, sobald es geöffnet wird, auch beim Start der App. Gedacht für Installationen."));
+        autoplay->onClick = [this, autoplay] {
+            scene_.playOnOpen = autoplay->getToggleState();
+            dirty_ = true;
+            commit();
+        };
+    }
 
     auto setPolar = [this, i](int which, double v) {
         if (i >= (int)scene_.sources.size()) return;
@@ -2128,6 +2188,100 @@ void MainComponent::addSource() {
     refreshAll();
 }
 
+juce::String MainComponent::fileNameOf(const juce::String& path) {
+    // Also for paths from another system.
+    return path.fromLastOccurrenceOf("/", false, false).fromLastOccurrenceOf("\\", false, false);
+}
+
+void MainComponent::findFilesNextTo(rkui::Scene& s, const juce::File& projectFile) {
+    const juce::File folder = projectFile.getParentDirectory();
+    auto find = [&](std::vector<rkui::SourceInfo>& sources) {
+        for (auto& x : sources) {
+            if (x.file.isEmpty() || (juce::File::isAbsolutePath(x.file) && juce::File(x.file).existsAsFile())) continue;
+            const juce::File near = folder.getChildFile(juce::File::createLegalFileName(fileNameOf(x.file)));
+            if (near.existsAsFile()) x.file = near.getFullPathName();
+        }
+    };
+    find(s.sources);
+    for (auto& sn : s.snapshots) find(sn.sources);
+}
+
+void MainComponent::togglePlayback() {
+    if (host_.files.playing()) host_.files.pause();
+    else host_.files.play();
+}
+
+void MainComponent::chooseAudioFile(int i) {
+    if (i < 0 || i >= (int)scene_.sources.size()) return;
+    const juce::String now = scene_.sources[(size_t)i].file, last = settings_->getValue("audioFolder");
+    const juce::File start = juce::File::isAbsolutePath(now) ? juce::File(now).getParentDirectory()
+                             : juce::File::isAbsolutePath(last) ? juce::File(last)
+                                                                : juce::File::getSpecialLocation(juce::File::userMusicDirectory);
+    chooser_ = std::make_unique<juce::FileChooser>(tr("Audiodatei wählen"), start, FilePlayer::wildcard());
+    chooser_->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                          [sp = juce::Component::SafePointer<MainComponent>(this), id = scene_.sources[(size_t)i].id](const juce::FileChooser& fc) {
+                              if (sp == nullptr) return;
+                              const juce::File f = fc.getResult();
+                              auto& v = sp->scene_.sources;
+                              const auto it = std::find_if(v.begin(), v.end(), [id](const auto& x) { return x.id == id; });
+                              if (f != juce::File() && it != v.end()) {
+                                  it->file = f.getFullPathName();
+                                  it->fileChannel = 0;
+                                  it->test = rkui::TestSignal::Off;
+                                  sp->settings_->setValue("audioFolder", f.getParentDirectory().getFullPathName());
+                                  sp->applyScene(false);
+                                  sp->commit();
+                              }
+                              sp->refreshAll(); // cancelled: the menu shows the unchanged choice again
+                          });
+}
+
+void MainComponent::addAudioFiles(const juce::StringArray& files) {
+    float r = 2.0f;
+    for (const auto& sp : scene_.layout.speakers) r = std::max(r, rk::length(sp.position) * 0.7f);
+    const int first = (int)scene_.sources.size();
+    juce::StringArray unreadable;
+    bool full = false;
+    stopSnapshotFade(); // a running fade still holds the old list of sources
+    for (const auto& path : files) {
+        const juce::File file(path);
+        const auto info = FilePlayer::probe(file);
+        if (!info.ok) {
+            unreadable.add(file.getFileName());
+            continue;
+        }
+        for (int c = 0; c < info.channels; ++c) {
+            if ((int)scene_.sources.size() >= rkui::kMaxSceneSources) {
+                full = true;
+                break;
+            }
+            rkui::SourceInfo s;
+            s.name = file.getFileNameWithoutExtension().substring(0, 56);
+            if (info.channels == 2) s.name << (c == 0 ? " L" : " R");
+            else if (info.channels > 2) s.name << " " << (c + 1);
+            s.file = file.getFullPathName();
+            s.fileChannel = c + 1;
+            // Stereo in front, more channels evenly around, one file next to the other.
+            const float az = info.channels == 1 ? 30.0f + 47.0f * (float)scene_.sources.size()
+                             : info.channels == 2 ? (c == 0 ? 30.0f : -30.0f)
+                                                  : -360.0f * (float)c / (float)info.channels;
+            s.position = rk::toCartesian({std::remainder(az, 360.0f), 0.0f, r});
+            scene_.sources.push_back(s);
+        }
+    }
+    if ((int)scene_.sources.size() > first) {
+        selSource_ = first;
+        step_ = StepSources;
+        applyScene(false);
+        commit();
+        refreshAll();
+    }
+    juce::String text;
+    if (!unreadable.isEmpty()) text = tr("Nicht lesbar:") + " " + unreadable.joinIntoString(", ");
+    if (full) text << (text.isEmpty() ? "" : "\n") << tr("Es sind höchstens 64 Quellen möglich, die übrigen Kanäle fehlen.");
+    if (text.isNotEmpty()) juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon, tr("Audiodateien"), text);
+}
+
 void MainComponent::addSpeaker() {
     auto& v = scene_.layout.speakers;
     if ((int)v.size() >= rk::kMaxSpeakers) return;
@@ -2419,7 +2573,17 @@ void MainComponent::runScreenshotTour(const juce::File& folder) {
                 intro_->setPage(p);
                 juce::Timer::callAfterDelay(400, [shot, p] { shot("0" + juce::String(p + 1) + "-einfuehrung"); });
             });
-    tour.push_back([this] { startDemo(); });
+    // RAUMKLANG_SCREENSHOTS_PROJECT=<file>: shows this project instead of the demo.
+    const juce::String project = juce::SystemStats::getEnvironmentVariable("RAUMKLANG_SCREENSHOTS_PROJECT", {});
+    // RAUMKLANG_SCREENSHOTS_SIZE=<width>x<height>: checks other window sizes.
+    const juce::String size = juce::SystemStats::getEnvironmentVariable("RAUMKLANG_SCREENSHOTS_SIZE", {});
+    tour.push_back([this, project, size] {
+        if (size.isNotEmpty())
+            setSize(juce::jlimit(400, 8000, size.getIntValue()),
+                    juce::jlimit(300, 8000, size.fromFirstOccurrenceOf("x", false, true).getIntValue()));
+        if (project.isNotEmpty()) openProjectFile(juce::File::getCurrentWorkingDirectory().getChildFile(project));
+        else startDemo();
+    });
     const char* names[] = {"10-lautsprecher", "11-quellen", "12-raum", "13-ausgabe"};
     for (int st = 0; st < 4; ++st)
         tour.push_back([this, shot, st, n = juce::String(names[st])] {
@@ -2505,6 +2669,7 @@ void MainComponent::openProjectFile(const juce::File& f) {
     if (f.existsAsFile() && f.getSize() < 16 * 1024 * 1024 && rkui::sceneFromJson(f.loadFileAsString(), s)) {
         saveNow(); // keeps unsaved changes of the project that was open until now
         if (s.name.isEmpty()) s.name = f.getFileNameWithoutExtension();
+        findFilesNextTo(s, f);
         intro_.reset();
         projectFile_ = f;
         loadScene(s, true);
@@ -2826,6 +2991,12 @@ void MainComponent::timerCallback() {
         savedShownUntil_ = 0.0;
         repaint(0, 0, kSidebar + 60, kTopBar);
     }
+    host_.files.maintain();
+    transport_.set(host_.files.playing(), host_.files.positionSeconds());
+    if (transport_.isVisible() != host_.files.anyTrack()) {
+        transport_.setVisible(host_.files.anyTrack());
+        resized();
+    }
     if (recordBtn_.recording()) {
         if (host_.recorder.failed()) toggleRecording(); // disk full: close the files and say so
         else recordBtn_.setRecording(true, host_.recorder.seconds());
@@ -3074,6 +3245,11 @@ void MainComponent::resized() {
     right.removeFromRight(13); // separator
     recordBtn_.setBounds(right.removeFromRight(recordBtn_.recording() ? RecordButton::kRecordingWidth : RecordButton::kIdleWidth));
 
+    if (transport_.isVisible()) {
+        right.removeFromRight(6);
+        transport_.setBounds(right.removeFromRight(getWidth() < 1100 ? TransportButtons::kButtonsWidth : TransportButtons::kWidth)); // narrow: no time
+    }
+
     auto side = r.removeFromLeft(kSidebar);
     side.removeFromBottom(52);
     outputStrip_.setBounds(side.removeFromBottom(64));
@@ -3102,6 +3278,7 @@ void MainComponent::updateTooltips() {
     saveBtn_.setTooltip(tr("Sichern") + " (" + cmd + "S)");
     helpBtn_.setTooltip(tr("Hilfe"));
     recordBtn_.setTooltip(tr("Lautsprechersignale aufnehmen"));
+    transport_.setTooltips(tr("Audiodateien abspielen oder anhalten (Leertaste)"), tr("Stopp, zurück zum Anfang"));
 }
 
 void MainComponent::showIntro(bool keepProject) {
@@ -3200,6 +3377,10 @@ bool MainComponent::keyPressed(const juce::KeyPress& k) {
         const int sel = step_ == StepSources ? selSource_ : selSpeaker_;
         if (sel >= 0 && (c == 'm' || c == 'M')) { sidebar_.onToggle(sel, 0); return true; }
         if (sel >= 0 && (c == 's' || c == 'S')) { sidebar_.onToggle(sel, 1); return true; }
+    }
+    if (!typing && !calibrating_ && k == juce::KeyPress::spaceKey && host_.files.anyTrack()) {
+        togglePlayback();
+        return true;
     }
     return false; // other shortcuts are commands, see getCommandInfo()
 }
@@ -3558,7 +3739,7 @@ void MainComponent::chooseSurveyFile() {
 
 bool MainComponent::isInterestedInFileDrag(const juce::StringArray& files) {
     for (const auto& f : files)
-        if (f.endsWithIgnoreCase(".raumklang-messung") || f.endsWithIgnoreCase(".json") || f.endsWithIgnoreCase(".sofa")) return true;
+        if (f.endsWithIgnoreCase(".raumklang-messung") || f.endsWithIgnoreCase(".json") || f.endsWithIgnoreCase(".sofa") || (FilePlayer::canRead(f) && !calibrating_)) return true;
     return false;
 }
 
@@ -3580,6 +3761,10 @@ void MainComponent::filesDropped(const juce::StringArray& files, int, int) {
             loadSurvey(juce::File(f));
             return;
         }
+    juce::StringArray audio;
+    for (const auto& f : files)
+        if (FilePlayer::canRead(f)) audio.add(f);
+    if (!audio.isEmpty() && !calibrating_) addAudioFiles(audio);
 }
 
 void MainComponent::loadSurvey(const juce::File& file) {

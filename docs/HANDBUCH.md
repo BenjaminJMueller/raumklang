@@ -25,9 +25,11 @@ Raumklang prüft den Aufbau und wählt das Panning-Verfahren. Stehen die Lautspr
 
 ## Quellen
 
-Eine Quelle ist ein Eingang des Audio-Interfaces, eine DAW-Spur oder ein Testsignal (rosa Rauschen, Sinuston, Klicks). Sie lässt sich in der Ansicht ziehen oder über Azimut, Elevation und Abstand setzen. Ein Doppelklick auf einen Regler setzt ihn zurück, ein Doppelklick auf den Wert erlaubt die Eingabe.
+Eine Quelle ist ein Eingang des Audio-Interfaces, eine DAW-Spur, eine Audiodatei oder ein Testsignal (rosa Rauschen, Sinuston, Klicks). Sie lässt sich in der Ansicht ziehen oder über Azimut, Elevation und Abstand setzen. Ein Doppelklick auf einen Regler setzt ihn zurück, ein Doppelklick auf den Wert erlaubt die Eingabe.
 
 Zum Klang gehören Pegel, Breite, Hall-Send, Sub-Send und Distanzeffekt. Unter *Abstrahlverhalten* bekommt die Quelle eine Richtwirkung und eine Ausrichtung. Zeigt sie vom Hörplatz weg, wird der Direktschall leiser und dumpfer.
+
+Audiodateien (WAV, AIFF, FLAC, Ogg, MP3) spielt Raumklang ohne DAW. Dateien im Fenster ablegen oder unter *Eingang* „Audiodatei …“ wählen. Beim Ablegen entsteht je Kanal eine Quelle. Alle Dateien starten gemeinsam und bleiben aufs Sample zusammen. Wiedergabe und Stopp liegen oben neben der Aufnahme, die Leertaste startet und pausiert. Mit *Schleife* läuft eine Datei endlos, sonst einmal. *Beim Öffnen abspielen* startet die Wiedergabe mit dem Projekt, etwa für Installationen. Das Projekt speichert den Ort der Dateien, nicht deren Inhalt. Liegen sie im selben Ordner wie das Projekt, findet Raumklang sie auch auf einem anderen Rechner.
 
 Unter *Bewegung* läuft die Quelle von selbst: Kreisbahn, Acht, Pendel, Spirale, Auf und ab oder Zufällig. Jedes Muster beginnt an der aktuellen Position. Der Doppler-Effekt ist je Quelle zuschaltbar.
 

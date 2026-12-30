@@ -255,6 +255,7 @@ void AudioHost::startSimulation(const rk::SpeakerLayout& realRoom) {
     sampleRate_.store(sr);
     numOutputs_.store((int)spk.size());
     numInputs_.store(1);
+    files.prepare(sr);
     engine.prepare(sr, block);
     simStop_.store(false);
     simThread_ = std::thread([this, n = (int)spk.size()] {
@@ -343,6 +344,7 @@ void AudioHost::audioDeviceAboutToStart(juce::AudioIODevice* device) {
     sampleRate_.store(sr);
     numOutputs_.store(device != nullptr ? device->getActiveOutputChannels().countNumberOfSetBits() : 0);
     numInputs_.store(device != nullptr ? device->getActiveInputChannels().countNumberOfSetBits() : 0);
+    files.prepare(sr);
     engine.prepare(sr, juce::jlimit(64, 4096, block));
 }
 
@@ -419,7 +421,15 @@ void AudioHost::audioDeviceIOCallbackWithContext(const float* const* inputs, int
     for (int off = 0; off < numSamples; off += kGenBlock) {
         const int n = std::min(kGenBlock, numSamples - off);
         for (int i = 0; i < kMaxDeviceInputs; ++i) in[i] = (i < numInputs && inputs != nullptr && inputs[i] != nullptr) ? inputs[i] + off : nullptr;
+        float* fileOut[kMaxGenerated];
+        bool fromFile[kMaxGenerated];
+        for (int s = 0; s < kMaxGenerated; ++s) fileOut[s] = &genBuffers_[(size_t)s * kGenBlock];
+        files.process(fileOut, fromFile, n);
         for (int s = 0; s < kMaxGenerated; ++s) {
+            if (fromFile[s]) {
+                in[kGeneratorBase + s] = fileOut[s];
+                continue;
+            }
             const int type = testSignal[(size_t)s].load(std::memory_order_relaxed);
             float* buf = &genBuffers_[(size_t)s * kGenBlock];
             if (type != 0) generate(s, type, buf, n);

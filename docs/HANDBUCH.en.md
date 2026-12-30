@@ -25,9 +25,11 @@ Raumklang checks the setup and chooses the panning method. If the speakers stand
 
 ## Sources
 
-A source is an input of the audio interface, a DAW track or a test signal (pink noise, sine, clicks). Drag it in the view or set azimuth, elevation and distance. A double-click on a slider resets it, a double-click on the value lets you type.
+A source is an input of the audio interface, a DAW track, an audio file or a test signal (pink noise, sine, clicks). Drag it in the view or set azimuth, elevation and distance. A double-click on a slider resets it, a double-click on the value lets you type.
 
 The sound settings are level, width, reverb send, sub send and distance effect. Under *Radiation* a source gets a directivity and an orientation. When it points away from the listening position, the direct sound becomes quieter and duller.
+
+Raumklang plays audio files (WAV, AIFF, FLAC, Ogg, MP3) without a DAW. Drop files on the window or choose “Audio file …” under *Input*. Dropping creates one source per channel. All files start together and stay sample-aligned. Play and stop are at the top next to the record button, the space bar starts and pauses. With *Loop* a file runs endlessly, otherwise once. *Play when opened* starts playback with the project, for example for installations. The project stores where the files are, not their contents. If they are in the same folder as the project, Raumklang also finds them on another computer.
 
 Under *Motion* the source moves by itself: orbit, figure eight, pendulum, spiral, up and down or random. Every pattern starts at the current position. The Doppler effect can be switched on per source.
 

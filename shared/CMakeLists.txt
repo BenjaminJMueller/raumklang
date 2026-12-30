@@ -78,14 +78,16 @@ target_compile_definitions(rk_juce_defaults INTERFACE
     JUCE_REPORT_APP_USAGE=0
     JUCE_STRICT_REFCOUNTEDPOINTER=1
     JUCE_MODAL_LOOPS_PERMITTED=0
+    # MP3 on every system (its patents have expired); JUCE leaves its decoder off by default.
+    JUCE_USE_MP3AUDIOFORMAT=1
     # Without the stem darkening of "font smoothing" text on Retina screens stays thin and sharp.
     JUCE_DISABLE_COREGRAPHICS_FONT_SMOOTHING=1)
 
 # Headless tests for the scene file format (fuzzed JSON, round trips).
 if(RK_BUILD_TESTS)
     juce_add_console_app(rk_shared_tests PRODUCT_NAME "Raumklang Shared Tests")
-    # The app's recorder is tested here too: it only needs juce_audio_formats.
-    target_sources(rk_shared_tests PRIVATE tests/SharedTests.cpp ${CMAKE_SOURCE_DIR}/app/Recorder.cpp)
+    # The app's recorder and file player are tested here too: they only need juce_audio_formats.
+    target_sources(rk_shared_tests PRIVATE tests/SharedTests.cpp ${CMAKE_SOURCE_DIR}/app/Recorder.cpp ${CMAKE_SOURCE_DIR}/app/FilePlayer.cpp)
     target_include_directories(rk_shared_tests PRIVATE ${CMAKE_SOURCE_DIR}/app)
     target_link_libraries(rk_shared_tests PRIVATE rk_shared rk_juce_defaults
         juce::juce_core juce::juce_data_structures juce::juce_events juce::juce_graphics juce::juce_gui_basics juce::juce_gui_extra

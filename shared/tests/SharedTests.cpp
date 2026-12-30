@@ -1,5 +1,6 @@
 // Tests for the document model: round trips and robustness against broken files.
 #include <juce_gui_extra/juce_gui_extra.h>
+#include <FilePlayer.h>
 #include <Recorder.h>
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <rk_ui/Scene.h>
@@ -50,6 +51,10 @@ void roundTrip() {
     s.sources[1].directivity = 0.8f;
     s.sources[1].doppler = true;
     s.sources[2].subSendDb = -6.5f;
+    s.sources[3].file = "/tmp/Regen.wav";
+    s.sources[3].fileChannel = 2;
+    s.sources[3].fileLoop = false;
+    s.playOnOpen = true;
     s.bassManagement = true;
     s.crossoverHz = 110.0f;
     s.subLevelDb = -2.0f;
@@ -82,6 +87,8 @@ void roundTrip() {
     EXPECT(back.sources[1].doppler && !back.sources[0].doppler);
     EXPECT(std::abs(back.sources[2].subSendDb + 6.5f) < 1e-4f);
     EXPECT(back.sources[0].subSendDb <= -79.9f); // default: off
+    EXPECT(back.sources[3].file == "/tmp/Regen.wav" && back.sources[3].fileChannel == 2 && !back.sources[3].fileLoop && back.playOnOpen);
+    EXPECT(back.sources[0].file.isEmpty() && back.sources[0].fileLoop);
     EXPECT(back.bassManagement);
     EXPECT(std::abs(back.crossoverHz - 110.0f) < 1e-4f);
     EXPECT(std::abs(back.subLevelDb + 2.0f) < 1e-4f);
@@ -485,6 +492,138 @@ void snapshots() {
         EXPECT(sn.daw.size() == 1 && sn.daw[0].azimuthDeg <= 180.0f && sn.daw[0].distance >= 0.0f);
         EXPECT(std::isfinite(sn.fadeSec));
     }
+}
+
+/// Writes a WAV file whose channel c holds f(c, i).
+juce::File writeWav(const juce::File& f, int channels, double rate, int length, const std::function<float(int, int)>& fn) {
+    juce::AudioBuffer<float> b(channels, length);
+    for (int c = 0; c < channels; ++c)
+        for (int i = 0; i < length; ++i) b.setSample(c, i, fn(c, i));
+    f.deleteFile();
+    std::unique_ptr<juce::OutputStream> stream = std::make_unique<juce::FileOutputStream>(f);
+    juce::WavAudioFormat wav;
+    auto w = wav.createWriterFor(stream, juce::AudioFormatWriterOptions().withSampleRate(rate).withNumChannels(channels).withBitsPerSample(32)
+                                             .withSampleFormat(juce::AudioFormatWriterOptions::SampleFormat::floatingPoint));
+    EXPECT(w != nullptr && w->writeFromAudioSampleBuffer(b, 0, length));
+    return f;
+}
+
+struct PlayerRig {
+    static constexpr int kBlock = 512;
+    std::vector<std::vector<float>> buf = std::vector<std::vector<float>>(rkapp::FilePlayer::kSlots, std::vector<float>(kBlock));
+    std::vector<float*> ptr;
+    bool active[rkapp::FilePlayer::kSlots] = {};
+    PlayerRig() { for (auto& b : buf) ptr.push_back(b.data()); }
+    /// Renders until `n` samples were played, appending slot s to out[s]. Leading silence
+    /// (waiting for the disk) is skipped, so index 0 is the first sample of the files.
+    std::vector<std::vector<float>> run(rkapp::FilePlayer& p, int n, int slots) {
+        std::vector<std::vector<float>> out((size_t)slots);
+        for (int guard = 0; (int)out[0].size() < n && guard < 20000; ++guard) {
+            for (int w = 0; w < 5000 && !p.buffered(); ++w) juce::Thread::sleep(1); // the test runs faster than real time
+            const double before = p.positionSeconds();
+            p.process(ptr.data(), active, kBlock);
+            if (p.positionSeconds() <= before) { juce::Thread::sleep(1); continue; }
+            for (int s = 0; s < slots; ++s) out[(size_t)s].insert(out[(size_t)s].end(), buf[(size_t)s].begin(), buf[(size_t)s].end());
+        }
+        EXPECT((int)out[0].size() >= n);
+        return out;
+    }
+};
+
+void filePlayer() {
+    using rkapp::FilePlayer;
+    const auto dir = juce::File::getSpecialLocation(juce::File::tempDirectory).getNonexistentChildFile("rk-files", "");
+    EXPECT(dir.createDirectory());
+    // Two files of different length, sample values that name their position.
+    const auto a = writeWav(dir.getChildFile("a.wav"), 2, 48000.0, 10007, [](int c, int i) { return (c == 0 ? 1.0f : -1.0f) * (float)(i + 1) / 20000.0f; });
+    const auto b = writeWav(dir.getChildFile("b.wav"), 1, 48000.0, 3001, [](int, int i) { return (float)(i + 1) / 20000.0f; });
+    auto near = [](float x, float y) { return std::abs(x - y) < 1.0e-5f; };
+    const int skip = 1000; // after the fade-in
+
+    EXPECT(FilePlayer::probe(a).ok && FilePlayer::probe(a).channels == 2);
+    EXPECT(!FilePlayer::probe(dir.getChildFile("fehlt.wav")).ok);
+    const auto junk = dir.getChildFile("kaputt.wav");
+    junk.replaceWithText("RIFF nonsense");
+    EXPECT(!FilePlayer::probe(junk).ok);
+    EXPECT(FilePlayer::canRead("x.WAV") && FilePlayer::canRead("x.flac") && FilePlayer::canRead("x.mp3") && !FilePlayer::canRead("x.txt"));
+
+    {
+        FilePlayer p;
+        PlayerRig rig;
+        p.prepare(48000.0);
+        p.play();
+        EXPECT(!p.playing()); // nothing to play
+        // Left, right, mono mix, a second file that loops, a missing file, a damaged one.
+        p.setTracks({{a.getFullPathName(), 1, true}, {a.getFullPathName(), 2, true}, {a.getFullPathName(), 0, true},
+                     {b.getFullPathName(), 1, true}, {dir.getChildFile("fehlt.wav").getFullPathName(), 0, true}, {junk.getFullPathName(), 0, true}, {}});
+        EXPECT(p.anyTrack() && p.info(0).ok && !p.info(4).ok && p.info(4).error.isNotEmpty() && !p.info(5).ok);
+        EXPECT(std::abs(p.lengthSeconds() - 10007.0 / 48000.0) < 1e-6);
+        p.play();
+        const auto x = rig.run(p, 200000, 4); // longer than the ring
+        EXPECT(rig.active[0] && rig.active[3] && !rig.active[4] && !rig.active[6]);
+        bool ok = true;
+        for (int i = skip; i < 200000; ++i) {
+            const float va = (float)(i % 10007 + 1) / 20000.0f, vb = (float)(i % 3001 + 1) / 20000.0f;
+            ok = ok && near(x[0][(size_t)i], va) && near(x[1][(size_t)i], -va) && near(x[2][(size_t)i], 0.0f) && near(x[3][(size_t)i], vb);
+        }
+        EXPECT(ok); // every loop to the sample, all files aligned
+        EXPECT(p.takeDropouts() == 0);
+
+        // Another file joins while the first keeps playing without a gap.
+        const auto at = (juce::int64)std::llround(p.positionSeconds() * 48000.0);
+        p.setTracks({{a.getFullPathName(), 1, true}, {b.getFullPathName(), 1, true}});
+        const auto y = rig.run(p, 60000, 2);
+        ok = true;
+        for (int i = 0; i < 60000; ++i) ok = ok && near(y[0][(size_t)i], (float)((at + i) % 10007 + 1) / 20000.0f);
+        EXPECT(ok);
+
+        // Stop goes back to the start; the output ends in silence without a step.
+        p.stop();
+        float last = y[0].back(), biggest = 0.0f;
+        for (int k = 0; k < 10; ++k) {
+            p.process(rig.ptr.data(), rig.active, PlayerRig::kBlock);
+            for (float v : rig.buf[0]) {
+                biggest = std::max(biggest, std::abs(v - last));
+                last = v;
+            }
+        }
+        EXPECT(last == 0.0f && biggest < 0.6f && p.positionSeconds() == 0.0); // 0.5 = the file's own loop point
+        p.play();
+        const auto z = rig.run(p, 5000, 1);
+        ok = true;
+        for (int i = skip; i < 5000; ++i) ok = ok && near(z[0][(size_t)i], (float)(i + 1) / 20000.0f);
+        EXPECT(ok);
+    }
+    {
+        // Played once: silence after the end, then the transport rewinds by itself.
+        FilePlayer p;
+        PlayerRig rig;
+        p.prepare(48000.0);
+        p.setTracks({{b.getFullPathName(), 1, false}});
+        p.play();
+        const auto x = rig.run(p, 8000, 1);
+        EXPECT(near(x[0][2999], 3000.0f / 20000.0f) && x[0][3001] == 0.0f && x[0][7999] == 0.0f);
+        p.maintain();
+        EXPECT(!p.playing() && p.positionSeconds() == 0.0);
+    }
+    for (const double fileRate : {44100.0, 96000.0, 47999.0}) {
+        // Other sample rates: a tone stays the same tone, also across the loop point.
+        const auto f = writeWav(dir.getChildFile("ton.wav"), 1, fileRate, (int)fileRate, [&](int, int i) { // 1 s = whole periods
+            return 0.5f * (float)std::sin(2.0 * juce::MathConstants<double>::pi * 1000.0 * i / fileRate);
+        });
+        FilePlayer p;
+        PlayerRig rig;
+        p.prepare(48000.0);
+        p.setTracks({{f.getFullPathName(), 1, true}});
+        p.play();
+        const auto x = rig.run(p, 120000, 1);
+        float worst = 0.0f;
+        for (int i = skip; i < 120000; ++i)
+            worst = std::max(worst, std::abs(x[0][(size_t)i] - 0.5f * (float)std::sin(2.0 * juce::MathConstants<double>::pi * 1000.0 * i / 48000.0)));
+        EXPECT(p.takeDropouts() == 0);
+        EXPECT(worst < 5.0e-4f);
+    }
+    dir.deleteRecursively();
 }
 
 void snapshotSourceIds() {
@@ -916,6 +1055,7 @@ int main() {
     surveys();
     snapshots();
     snapshotSourceIds();
+    filePlayer();
     sofaFiles();
     motions();
     controls();

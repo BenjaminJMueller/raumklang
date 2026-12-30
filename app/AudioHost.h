@@ -3,6 +3,7 @@
 // No virtual audio cables or routing tools are needed.
 #pragma once
 
+#include "FilePlayer.h"
 #include "Recorder.h"
 
 #include <juce_audio_utils/juce_audio_utils.h>
@@ -99,6 +100,8 @@ public:
     /// after compressor and limiter and before the routing to the device outputs. While it
     /// runs every speaker is rendered, also those the audio device has no output for.
     Recorder recorder;
+    /// Audio files as sources: slot s replaces the test signal of source s.
+    FilePlayer files;
     /// Speaker calibration: while it runs, every output is silent except the measuring sweep.
     rk::calib::SweepRunner calibration;
     /// Names of the active device inputs, in the order the audio callback sees them.
@@ -128,6 +131,7 @@ private:
     void generate(int source, int type, float* out, int n) noexcept;
 
     std::vector<float> genBuffers_; // kMaxGenerated x kGenBlock
+    static_assert(FilePlayer::kSlots == kMaxGenerated && FilePlayer::kMaxBlock >= kGenBlock, "one file slot per source");
     std::vector<float> bridgeBuffers_; // kSlots x 2 x kGenBlock
     rk::bridge::Receiver receiver_;
     rk::bridge::ReturnSender returnSender_;

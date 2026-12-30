@@ -7,6 +7,7 @@
 
 #include "AudioHost.h"
 #include "RecordButton.h"
+#include "TransportButtons.h"
 #include "Updater.h"
 #include "Calibration.h"
 
@@ -109,6 +110,13 @@ private:
     std::array<double, rk::bridge::kSlots> dawMixUntil_{}; // mix sliders held until the plugin has caught up
     void selectSpeaker(int i);
     void addSource();
+    /// Audio files as sources. choose: for source `i`; add: one new source per channel.
+    void chooseAudioFile(int i);
+    void addAudioFiles(const juce::StringArray& files);
+    void togglePlayback();
+    /// Files that are not at their saved place but next to the project are taken from there.
+    static void findFilesNextTo(rkui::Scene& s, const juce::File& projectFile);
+    static juce::String fileNameOf(const juce::String& path);
     void addSpeaker();
     void speakerMenu(int i, juce::Rectangle<int> area);
     void sourceMenu(int i, juce::Rectangle<int> area);
@@ -238,6 +246,7 @@ private:
     rkui::SpectrumAnalyzer analyzer_;
     juce::String statusText_;
     RecordButton recordBtn_;
+    TransportButtons transport_;
     juce::String dawStageKey_;   // positions of the DAW tracks last drawn
     juce::String deviceSummary_; // sample rate and latency, under the project name
     double deviceSummaryAt_ = 0.0;

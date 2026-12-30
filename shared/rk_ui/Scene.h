@@ -24,6 +24,9 @@ struct SourceInfo {
     juce::String name;
     int inputChannel = 0;           // device input (0-based)
     TestSignal test = TestSignal::Off;
+    juce::String file;              // audio file (full path) instead of an input; empty = none
+    int fileChannel = 0;            // 0 = all channels mixed to mono, 1.. = one channel of the file
+    bool fileLoop = true;
     rk::Vec3 position{0.0f, 2.0f, 0.0f};
     float gainDb = 0.0f;
     float spread = 0.0f;
@@ -110,6 +113,7 @@ struct Scene {
     bool hrtfMeasured = false;
     juce::String hrtfFile;
     std::vector<SourceInfo> sources;
+    bool playOnOpen = false;        // audio files start by themselves when the project opens
     std::vector<Snapshot> snapshots;
 
     /// True when the speakers and panner settings equal those of `o` (what the views' panners
