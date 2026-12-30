@@ -4,6 +4,17 @@ Jeder neue Stand erscheint als Version 0.1.N, die Einträge sind deshalb nach Da
 
 ## Unveröffentlicht
 
+- Regler: Das Mausrad scrollt den Inspector und verstellt keine Werte mehr, die unter dem Zeiger liegen. Mit Cmd (Windows, Linux: Strg) verstellt es den Regler. Mit Umschalttaste lässt sich jeder Regler zehnmal feiner ziehen, ein einfacher Klick auf den Wert öffnet die Eingabe.
+- Master-Fader: Er folgt der gezogenen Strecke und springt nicht mehr an die Stelle des Klicks. Ein Klick rechts auf die Leiste stellte den Master bisher sofort auf bis zu +12 dB.
+- Ansicht: Ein Klick wählt nur noch aus. Verschoben wird erst ab drei Pixeln, und die Quelle springt dabei nicht mehr mit der Mitte unter den Zeiger. Liegen zwei Quellen dicht beieinander, gilt die nächste. Rechtsklick auf eine Quelle oder einen Lautsprecher öffnet das Menü. Im Schritt Lautsprecher treten die Quellen zurück, weil sie dort nicht beweglich sind.
+- Tastatur: Pfeiltasten verschieben die ausgewählte Quelle oder den Lautsprecher um 0,1 m, mit Umschalttaste um 0,5 m. M schaltet stumm, S solo, Cmd+D dupliziert die Quelle. Abschnitte, Karten und Umschalter sind mit Tab erreichbar und zeigen den Fokus.
+- Sichern: Cmd+S schreibt direkt in die Projektdatei und fragt nur beim ersten Mal nach dem Namen. „Sichern unter …“ liegt auf Umschalt+Cmd+S. Lässt sich die Datei nicht schreiben, erscheint eine Meldung.
+- Lesbarkeit: Nebentexte erreichen auf allen Flächen in beiden Themes einen Kontrast von mindestens 4,5:1 (WCAG AA), im hellen Theme waren es teils 2,6:1. Das aktive M ist dunkel auf Orange statt weiß.
+- Helles Theme: Die Reglerknöpfe haben eine Kante und verschwinden nicht mehr auf der weißen Karte, die Nummern der Lautsprecher sind dunkel, und der Text im Eingabefeld eines Werts ist beim Öffnen lesbar.
+- Listen: Die Zeilen der Lautsprecher und Quellen beginnen mit der Position und sind nicht mehr abgeschnitten. Der Ausgang steht nur noch dort, wo er von der Nummer des Lautsprechers abweicht.
+- Inspector: Abstrahlverhalten und Bewegung einer Quelle sowie HRTF, Routing, Subwoofer, Kompressor, Limiter und Aufnahme lassen sich ein- und ausklappen. Eingeklappt steht die aktuelle Einstellung in der Kopfzeile. Raumklang merkt sich, welche Abschnitte offen sind.
+- Weniger doppelte Bedienelemente: Stumm und Solo einer Quelle stehen nur noch in der Liste, der Master-Pegel nur noch unten links. Dort lässt er sich jetzt auch als Zahl eingeben.
+- Raumklang Quelle zeigt einen abgeschalteten Sub-Send oder Hall-Send als −∞ dB statt −80,0 dB.
 - Dokumentation neu gefasst: kürzere README, dazu ein Handbuch und eine Beschreibung der Technik auf Deutsch und Englisch.
 
 ## 21. Dezember 2026

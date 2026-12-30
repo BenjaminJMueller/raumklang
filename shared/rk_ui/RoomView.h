@@ -38,6 +38,7 @@ public:
     std::function<void(Mode)> onModeChanged;
     std::function<void(int, rk::Vec3)> onSpeakerMoved;
     std::function<void(int)> onSpeakerSelected;
+    std::function<void(int, juce::Rectangle<int>)> onSourceMenu, onSpeakerMenu; // right-click
 
     void paint(juce::Graphics& g) override;
     void resized() override;

@@ -18,6 +18,11 @@ juce::String rateText(double hz) {
 const juce::String kDegree = juce::String::fromUTF8("\xc2\xb0");
 constexpr int kBarHeight = 46;
 
+/// Level of a send; the lowest value is off.
+juce::String sendText(double v) {
+    return v <= -79.9 ? juce::String::fromUTF8("\xe2\x88\x92\xe2\x88\x9e dB") : rkui::num(v, 1) + " dB";
+}
+
 } // namespace
 
 juce::AudioProcessorEditor* SourceProcessor::createEditor() { return new SourceEditor(*this); }
@@ -151,14 +156,14 @@ void SourceEditor::buildPage() {
         auto& lfe = addSlider("subSend", L("Sub-Send", "Sub send"), "dB", 1, -80,
                               L("Wie viel von der Spur auf den Subwoofer geht. Position und Abstand \xc3\xa4ndern daran nichts. Standard ist \xe2\x88\x92\xe2\x88\x9e (aus).",
                                 "How much of the track goes to the subwoofer. Position and distance do not change it. The default is \xe2\x88\x92\xe2\x88\x9e (off)."));
-        lfe.formatter = [](double v) { return v <= -79.9 ? juce::String::fromUTF8("\xe2\x88\x92\xe2\x88\x9e dB") : rkui::num(v, 1) + " dB"; };
+        lfe.setFormatter(sendText);
     }
 
     page_.add(std::make_unique<rkui::SectionHeader>(
                   tr("Raum"), L("Wie viel von dieser Spur in den Hall geht. Den Hall selbst stellst du in der Raumklang-App unter \xe2\x80\x9e" "3 Raum\xe2\x80\x9c ein.",
                                 "How much of this track goes into the reverb. The reverb itself is set in the Raumklang app under \"3 Room\".")),
               26);
-    addSlider("reverbSend", L("Hall-Send", "Reverb send"), "dB", 1, -80, {});
+    addSlider("reverbSend", L("Hall-Send", "Reverb send"), "dB", 1, -80, {}).setFormatter(sendText);
     addSlider("distanceAmount", L("Distanzeffekt", "Distance effect"), "%", 0, 0,
               L("Wie stark Abstand leiser und dumpfer macht", "How much distance makes the source quieter and duller"));
 
@@ -335,7 +340,7 @@ void SourceEditor::ToggleChip::paint(juce::Graphics& g) {
         g.setColour(p.lineStrong);
         g.drawRoundedRectangle(b, 5.0f, 1.0f);
     }
-    g.setColour(on_ ? p.onAccent : p.text2);
+    g.setColour(on_ ? (solo_ ? p.onAccent : p.onWarn) : p.text2);
     g.setFont(rkui::uiFont(12.0f, true));
     g.drawText(text_, getLocalBounds(), juce::Justification::centred, false);
 }

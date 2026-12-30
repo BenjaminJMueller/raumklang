@@ -6,22 +6,96 @@
 
 namespace rkui {
 
+void enableTabFocus(juce::Component& c) {
+    c.setWantsKeyboardFocus(true);
+    c.setMouseClickGrabsKeyboardFocus(false);
+}
+
+void drawFocusRing(juce::Graphics& g, juce::Rectangle<float> r, float radius) {
+    g.setColour(palette().accent);
+    g.drawRoundedRectangle(r.reduced(1.0f), radius, 2.0f);
+}
+
+namespace {
+bool isActivateKey(const juce::KeyPress& k) { return k == juce::KeyPress::returnKey || k == juce::KeyPress::spaceKey; }
+/// -1 or 1 for the arrow keys back and forward, 0 for every other key.
+int arrowStep(const juce::KeyPress& k) {
+    if (k == juce::KeyPress::upKey || k == juce::KeyPress::leftKey) return -1;
+    if (k == juce::KeyPress::downKey || k == juce::KeyPress::rightKey) return 1;
+    return 0;
+}
+} // namespace
+
 // ---------------------------------------------------------------------------
 SectionHeader::SectionHeader(juce::String text, juce::String info) : text_(std::move(text)), info_(std::move(info)) {
-    if (info_.isNotEmpty()) setMouseCursor(juce::MouseCursor::PointingHandCursor);
+    setTitle(text_);
+    if (info_.isEmpty()) return;
+    setMouseCursor(juce::MouseCursor::PointingHandCursor);
+    enableTabFocus(*this);
+}
+
+namespace {
+std::map<juce::String, bool>& openSections() {
+    static std::map<juce::String, bool> m;
+    return m;
+}
+std::function<void()>& sectionCallback() {
+    static std::function<void()> f;
+    return f;
+}
+} // namespace
+
+juce::String sectionStates() {
+    juce::StringArray out;
+    for (const auto& [key, open] : openSections()) out.add(key + "=" + (open ? "1" : "0"));
+    return out.joinIntoString(";");
+}
+
+void restoreSectionStates(const juce::String& text) {
+    for (const auto& s : juce::StringArray::fromTokens(text, ";", {}))
+        if (s.containsChar('=')) openSections()[s.upToFirstOccurrenceOf("=", false, false)] = s.endsWith("=1");
+}
+
+void onSectionStatesChanged(std::function<void()> callback) { sectionCallback() = std::move(callback); }
+
+void SectionHeader::makeCollapsible(juce::String key, bool openAtFirst, std::function<juce::String()> summary) {
+    key_ = std::move(key);
+    summary_ = std::move(summary);
+    collapsible_ = true;
+    const auto it = openSections().find(key_);
+    open_ = it != openSections().end() ? it->second : openAtFirst;
+    setMouseCursor(juce::MouseCursor::PointingHandCursor);
+    enableTabFocus(*this);
+}
+
+void SectionHeader::toggle() {
+    open_ = !open_;
+    openSections()[key_] = open_;
+    repaint();
+    if (sectionCallback()) sectionCallback()();
+    if (onToggle) onToggle();
+}
+
+bool SectionHeader::keyPressed(const juce::KeyPress& k) {
+    if (collapsible_ && isActivateKey(k)) { toggle(); return true; }
+    if (info_.isEmpty() || !isActivateKey(k)) return false;
+    showInfoBubble(info_, localAreaToGlobal(iconArea().toNearestInt().expanded(3)));
+    return true;
 }
 
 void SectionHeader::appendInfo(const juce::String& more) {
     if (more.isEmpty()) return;
     info_ = info_.isEmpty() ? more : info_ + "\n\n" + more;
     setMouseCursor(juce::MouseCursor::PointingHandCursor);
+    enableTabFocus(*this);
     repaint();
 }
 
 juce::Rectangle<float> SectionHeader::iconArea() const {
     const juce::Font f = uiFont(13.5f, true);
-    auto r = getLocalBounds().withTrimmedLeft(4).withTrimmedBottom(4);
     const float tw = juce::GlyphArrangement::getStringWidth(f, text_);
+    if (!open_) return {12.0f + tw + 6.0f, (float)getHeight() * 0.5f - 6.5f, 13.0f, 13.0f};
+    auto r = getLocalBounds().withTrimmedLeft(4).withTrimmedBottom(4);
     return {r.getX() + tw + 6.0f, (float)r.getBottom() - 15.0f, 13.0f, 13.0f};
 }
 
@@ -30,13 +104,39 @@ void SectionHeader::paint(juce::Graphics& g) {
     const juce::Font f = uiFont(13.5f, true);
     g.setColour(p.text);
     g.setFont(f);
-    auto r = getLocalBounds().withTrimmedLeft(4).withTrimmedBottom(4);
-    g.drawText(text_, r, juce::Justification::bottomLeft, true);
+    if (collapsible_) {
+        // Chevron at the right edge: down while open, to the right while closed.
+        const float cx = (float)getWidth() - 14.0f, cy = open_ ? (float)getHeight() - 12.0f : (float)getHeight() * 0.5f;
+        if (!open_) {
+            const auto card = getLocalBounds().toFloat();
+            g.setColour(isMouseOver() ? p.select : p.group);
+            g.fillRoundedRectangle(card, 10.0f);
+            g.setColour(p.line);
+            g.drawRoundedRectangle(card.reduced(0.25f), 10.0f, 0.75f);
+            const float left = info_.isNotEmpty() ? iconArea().getRight() + 10.0f : 12.0f + juce::GlyphArrangement::getStringWidth(f, text_) + 12.0f;
+            g.setColour(p.text2);
+            g.setFont(uiFont(13.0f));
+            if (summary_) g.drawText(summary_(), juce::Rectangle<float>(left, 0.0f, cx - 12.0f - left, (float)getHeight()), juce::Justification::centredRight, true);
+        }
+        juce::Path c;
+        if (open_) { c.startNewSubPath(cx - 4.0f, cy - 2.0f); c.lineTo(cx, cy + 2.0f); c.lineTo(cx + 4.0f, cy - 2.0f); }
+        else { c.startNewSubPath(cx - 2.0f, cy - 4.0f); c.lineTo(cx + 2.0f, cy); c.lineTo(cx - 2.0f, cy + 4.0f); }
+        g.setColour(isMouseOver() ? p.text : p.text2);
+        g.strokePath(c, juce::PathStrokeType(1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        if (hasKeyboardFocus(false)) drawFocusRing(g, getLocalBounds().toFloat(), open_ ? 6.0f : 10.0f);
+        g.setColour(p.text);
+        g.setFont(f);
+    }
+    auto r = open_ ? getLocalBounds().withTrimmedLeft(4).withTrimmedBottom(4) : getLocalBounds().withTrimmedLeft(12);
+    g.drawText(text_, r, open_ ? juce::Justification::bottomLeft : juce::Justification::centredLeft, true);
     if (info_.isNotEmpty()) drawIcon(g, Icon::Info, iconArea(), isMouseOver() ? p.accent : p.text3, 1.2f);
+    if (!collapsible_ && hasKeyboardFocus(false)) drawFocusRing(g, iconArea().expanded(4.0f), 6.0f);
 }
 
 void SectionHeader::mouseUp(const juce::MouseEvent& e) {
-    if (info_.isEmpty() || !getLocalBounds().contains(e.getPosition())) return;
+    if (!getLocalBounds().contains(e.getPosition())) return;
+    if (collapsible_ && (info_.isEmpty() || !iconArea().expanded(6.0f).contains(e.position))) return toggle();
+    if (info_.isEmpty()) return;
     showInfoBubble(info_, localAreaToGlobal(iconArea().toNearestInt().expanded(3)));
 }
 
@@ -89,6 +189,22 @@ void IconButton::paintButton(juce::Graphics& g, bool highlighted, bool down) {
 }
 
 // ---------------------------------------------------------------------------
+void PageSlider::mouseDown(const juce::MouseEvent& e) {
+    lastX_ = fineX_ = e.position.x;
+    juce::Slider::mouseDown(e);
+}
+
+void PageSlider::mouseDrag(const juce::MouseEvent& e) {
+    fineX_ += (e.position.x - lastX_) * (e.mods.isShiftDown() ? 0.1f : 1.0f);
+    lastX_ = e.position.x;
+    juce::Slider::mouseDrag(e.withNewPosition(juce::Point<float>(fineX_, e.position.y)));
+}
+
+void PageSlider::mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& w) {
+    if (e.mods.isCommandDown()) juce::Slider::mouseWheelMove(e, w);
+    else juce::Component::mouseWheelMove(e, w); // the page scrolls
+}
+
 ParamSlider::ParamSlider(juce::String label, double min, double max, double step, juce::String unit, int decimals,
                          double origin)
     : label_(std::move(label)), unit_(std::move(unit)), decimals_(decimals) {
@@ -103,17 +219,29 @@ ParamSlider::ParamSlider(juce::String label, double min, double max, double step
         if (onChange) onChange(slider_.getValue());
     };
     slider_.onDragEnd = [this] { if (onCommit) onCommit(); };
+    slider_.setTitle(label_); // read out by VoiceOver and Narrator
+    value_.setTitle(label_);
     addAndMakeVisible(slider_);
 
     value_.setJustificationType(juce::Justification::centredRight);
-    value_.setEditable(false, true, false);
+    value_.setEditable(true, true, false);
+    value_.setMouseCursor(juce::MouseCursor::IBeamCursor);
+    value_.onEditorShow = [this] {
+        if (auto* ed = value_.getCurrentTextEditor()) {
+            ed->setJustification(juce::Justification::centredRight);
+            ed->selectAll();
+        }
+    };
     value_.setColour(juce::Label::textColourId, palette().text2);
     value_.setColour(juce::Label::textWhenEditingColourId, palette().text);
     value_.setColour(juce::Label::backgroundWhenEditingColourId, palette().field);
     value_.onTextChange = [this] {
-        const juce::String t = value_.getText().replaceCharacter(',', '.').retainCharacters("0123456789.-+");
-        if (t.isNotEmpty()) {
-            slider_.setValue(t.getDoubleValue(), juce::sendNotificationSync);
+        const juce::String raw = value_.getText().replaceCharacter(',', '.').replace(juce::String::fromUTF8("\xe2\x88\x92"), "-");
+        const juce::String t = raw.retainCharacters("0123456789.-+");
+        // "-inf" or the infinity sign means the lowest value (a send that is off).
+        const bool lowest = raw.containsIgnoreCase("inf") || raw.contains(juce::String::fromUTF8("\xe2\x88\x9e"));
+        if (lowest || t.containsAnyOf("0123456789")) {
+            slider_.setValue(lowest ? slider_.getMinimum() : t.getDoubleValue(), juce::sendNotificationSync);
             if (onCommit) onCommit();
         }
         updateText();
@@ -129,7 +257,7 @@ void ParamSlider::setValue(double v, juce::NotificationType n) {
 
 void ParamSlider::updateText() {
     const double v = slider_.getValue();
-    value_.setText(formatter ? formatter(v) : num(v, decimals_) + (unit_.isEmpty() ? "" : " " + unit_), juce::dontSendNotification);
+    value_.setText(formatter ? formatter(v) : num(v, decimals_) + (unit_.isEmpty() ? "" : (unit_ == juce::String::fromUTF8("\xc2\xb0") ? "" : " ") + unit_), juce::dontSendNotification);
 }
 
 namespace {
@@ -198,6 +326,7 @@ void ReductionMeter::paint(juce::Graphics& g) {
 
 // ---------------------------------------------------------------------------
 ChoiceRow::ChoiceRow(juce::String label, const juce::StringArray& items) : label_(std::move(label)) {
+    box_.setTitle(label_);
     box_.addItemList(items, 1);
     box_.onChange = [this] {
         if (onChange && box_.getSelectedItemIndex() >= 0) onChange(box_.getSelectedItemIndex());
@@ -220,6 +349,7 @@ void ChoiceRow::paint(juce::Graphics& g) {
 
 // ---------------------------------------------------------------------------
 TextRow::TextRow(juce::String label) : label_(std::move(label)) {
+    editor_.setTitle(label_);
     editor_.setFont(uiFont(13.5f));
     editor_.setIndents(8, 5);
     editor_.onReturnKey = [this] { if (onCommit) onCommit(editor_.getText()); };
@@ -240,7 +370,18 @@ void TextRow::paint(juce::Graphics& g) {
 }
 
 // ---------------------------------------------------------------------------
-Segmented::Segmented(const juce::StringArray& items, bool numbered) : items_(items), numbered_(numbered) {}
+Segmented::Segmented(const juce::StringArray& items, bool numbered) : items_(items), numbered_(numbered) { enableTabFocus(*this); }
+
+bool Segmented::keyPressed(const juce::KeyPress& k) {
+    const int step = arrowStep(k);
+    if (step == 0 || items_.isEmpty()) return false;
+    const int i = juce::jlimit(0, items_.size() - 1, selected_ + step);
+    if (i == selected_) return true;
+    selected_ = i;
+    repaint();
+    if (onChange) onChange(i);
+    return true;
+}
 
 void Segmented::setSelected(int index) {
     selected_ = juce::jlimit(0, juce::jmax(0, items_.size() - 1), index);
@@ -286,6 +427,18 @@ int Segmented::indexAt(juce::Point<int> p) const {
 
 OptionCards::OptionCards(std::vector<Option> options) : options_(std::move(options)) {
     setMouseCursor(juce::MouseCursor::PointingHandCursor);
+    enableTabFocus(*this);
+}
+
+bool OptionCards::keyPressed(const juce::KeyPress& k) {
+    const int step = arrowStep(k);
+    if (step == 0 || options_.empty()) return false;
+    const int i = juce::jlimit(0, (int)options_.size() - 1, selected_ + step);
+    if (i == selected_) return true;
+    selected_ = i;
+    repaint();
+    if (onChange) onChange(i);
+    return true;
 }
 
 void OptionCards::setSelected(int index) {
@@ -304,6 +457,7 @@ void OptionCards::paint(juce::Graphics& g) {
             g.setColour(p.accent);
             g.drawRoundedRectangle(r.reduced(0.5f), 8.0f, 1.2f);
         }
+        if (sel && hasKeyboardFocus(false)) drawFocusRing(g, r, 8.0f);
         // Radio mark.
         auto dot = juce::Rectangle<float>(r.getX() + 12.0f, r.getCentreY() - 8.0f, 16.0f, 16.0f);
         g.setColour(sel ? p.accent : p.lineStrong);
@@ -339,6 +493,19 @@ void OptionCards::mouseExit(const juce::MouseEvent&) {
 
 ActionList::ActionList(std::vector<Action> actions) : actions_(std::move(actions)) {
     setMouseCursor(juce::MouseCursor::PointingHandCursor);
+    enableTabFocus(*this);
+}
+
+bool ActionList::keyPressed(const juce::KeyPress& k) {
+    if (actions_.empty()) return false;
+    if (const int step = arrowStep(k); step != 0) {
+        focusRow_ = juce::jlimit(0, (int)actions_.size() - 1, focusRow_ + step);
+        repaint();
+        return true;
+    }
+    if (!isActivateKey(k)) return false;
+    if (const auto run = actions_[(size_t)focusRow_].run) run(); // a copy: the action may rebuild the page
+    return true;
 }
 
 void ActionList::paint(juce::Graphics& g) {
@@ -365,6 +532,7 @@ void ActionList::paint(juce::Graphics& g) {
         g.setColour(p.text2);
         g.setFont(uiFont(12.0f));
         g.drawText(actions_[(size_t)i].text, text.withTrimmedBottom(3.0f), juce::Justification::topLeft, true);
+        if (i == focusRow_ && hasKeyboardFocus(false)) drawFocusRing(g, r.reduced(1.0f), 8.0f);
         // Chevron.
         juce::Path c;
         const float cx = r.getRight() - 18.0f, cy = r.getCentreY();
@@ -407,6 +575,7 @@ void Segmented::paint(juce::Graphics& g) {
             g.setColour(p.hover);
             g.fillRoundedRectangle(r, 6.0f);
         }
+        if (sel && hasKeyboardFocus(false)) drawFocusRing(g, r, 6.0f);
         auto inner = b[i];
         if (numbered_) {
             const juce::String label = items_[static_cast<int>(i)];
@@ -591,7 +760,7 @@ void SidebarList::paint(juce::Graphics& g) {
                     g.setColour(p.lineStrong);
                     g.drawRoundedRectangle(b.reduced(0.5f), 4.0f, 1.0f);
                 }
-                g.setColour(on ? p.onAccent : p.text2);
+                g.setColour(on ? (w == 0 ? p.onWarn : p.onAccent) : p.text2);
                 g.setFont(uiFont(11.0f, true));
                 g.drawText(w == 0 ? "M" : "S", b, juce::Justification::centred, false);
             }
@@ -681,7 +850,41 @@ void SidebarList::mouseExit(const juce::MouseEvent&) {
 }
 
 // ---------------------------------------------------------------------------
-OutputStrip::OutputStrip() { setRepaintsOnMouseActivity(true); }
+OutputStrip::OutputStrip() {
+    setRepaintsOnMouseActivity(true);
+    value_.setTitle(tr("Master-Pegel"));
+    value_.setFont(uiFont(12.0f));
+    value_.getProperties().set("fontSize", 12.0f);
+    value_.setJustificationType(juce::Justification::centredRight);
+    value_.setBorderSize({0, 4, 0, 4});
+    value_.setMinimumHorizontalScale(1.0f);
+    value_.setEditable(true, true, false);
+    value_.setMouseCursor(juce::MouseCursor::IBeamCursor);
+    value_.onEditorShow = [this] {
+        if (auto* ed = value_.getCurrentTextEditor()) {
+            ed->setJustification(juce::Justification::centredRight);
+            ed->selectAll();
+        }
+    };
+    value_.onTextChange = [this] {
+        const auto t = value_.getText().replaceCharacter(',', '.').replace(juce::String::fromUTF8("\xe2\x88\x92"), "-").retainCharacters("0123456789.-+");
+        if (t.containsAnyOf("0123456789")) {
+            gainDb_ = juce::jlimit(kMinDb, kMaxDb, t.getFloatValue());
+            if (onChange) onChange(gainDb_);
+            if (onCommit) onCommit();
+            repaint();
+        }
+        updateValue();
+    };
+    addAndMakeVisible(value_);
+    updateValue();
+}
+
+void OutputStrip::updateValue() {
+    if (value_.isBeingEdited()) return;
+    value_.setColour(juce::Label::textColourId, palette().text2);
+    value_.setText(gainDb_ <= kMinDb + 0.01f ? juce::String::fromUTF8("\xe2\x88\x92\xe2\x88\x9e dB") : num(gainDb_, 1) + " dB", juce::dontSendNotification);
+}
 
 void OutputStrip::setGainDb(float db) {
     if (dragging_ || std::abs(db - gainDb_) < 1e-4f) return;
@@ -711,12 +914,6 @@ juce::Rectangle<float> OutputStrip::track() const {
 
 float OutputStrip::unitForDb(float db) const { return juce::jmap(juce::jlimit(kMinDb, kMaxDb, db), kMinDb, kMaxDb, 0.0f, 1.0f); }
 
-float OutputStrip::dbForX(float x) const {
-    const auto t = track();
-    const float db = juce::jmap(juce::jlimit(t.getX(), t.getRight(), x), t.getX(), t.getRight(), kMinDb, kMaxDb);
-    return std::round(db * 2.0f) / 2.0f; // half-dB steps
-}
-
 void OutputStrip::paint(juce::Graphics& g) {
     const Palette& p = palette();
     g.setColour(p.line);
@@ -731,10 +928,7 @@ void OutputStrip::paint(juce::Graphics& g) {
         g.drawText(juce::String("GR ") + juce::String::fromUTF8("\xe2\x88\x92") + num(reduction_, 1) + " dB", 16 + mw + 8, 8, getWidth() / 2, 18,
                    juce::Justification::centredLeft, false);
     }
-    g.setColour(p.text2);
-    g.setFont(uiFont(12.0f));
-    const juce::String v = gainDb_ <= kMinDb + 0.01f ? juce::String::fromUTF8("\xe2\x88\x92\xe2\x88\x9e") : num(gainDb_, 1) + " dB";
-    g.drawText(v, getWidth() / 2, 8, getWidth() / 2 - 16, 18, juce::Justification::centredRight, false);
+    updateValue();
 
     const auto t = track();
     const float cy = t.getCentreY();
@@ -749,8 +943,8 @@ void OutputStrip::paint(juce::Graphics& g) {
     g.fillRect(zx - 0.5f, cy + 4.0f, 1.0f, 4.0f);
     g.setColour(p.knob);
     g.fillEllipse(x - 7.0f, cy - 7.0f, 14.0f, 14.0f);
-    g.setColour(p.lineStrong);
-    g.drawEllipse(x - 7.0f, cy - 7.0f, 14.0f, 14.0f, 0.75f);
+    g.setColour(isDark() ? p.lineStrong : juce::Colours::black.withAlpha(0.45f));
+    g.drawEllipse(x - 7.0f, cy - 7.0f, 14.0f, 14.0f, isDark() ? 0.75f : 1.0f);
     // Output meter: the loudest output channel.
     const auto m = juce::Rectangle<float>(t.getX(), t.getBottom() + 6.0f, t.getWidth(), 4.0f);
     g.setColour(p.select);
@@ -764,14 +958,17 @@ void OutputStrip::paint(juce::Graphics& g) {
 void OutputStrip::mouseDown(const juce::MouseEvent& e) {
     if (!track().expanded(0.0f, 8.0f).contains(e.position)) return;
     dragging_ = true;
-    gainDb_ = dbForX(e.position.x);
-    if (onChange) onChange(gainDb_);
-    repaint();
+    lastX_ = e.position.x;
+    dragDb_ = startDb_ = gainDb_;
 }
 
 void OutputStrip::mouseDrag(const juce::MouseEvent& e) {
     if (!dragging_) return;
-    const float db = dbForX(e.position.x);
+    const bool fine = e.mods.isShiftDown();
+    dragDb_ = juce::jlimit(kMinDb, kMaxDb, dragDb_ + (e.position.x - lastX_) / track().getWidth() * (kMaxDb - kMinDb) * (fine ? 0.1f : 1.0f));
+    lastX_ = e.position.x;
+    const float steps = fine ? 10.0f : 2.0f; // 0.1 dB with Shift, otherwise half-dB steps
+    const float db = std::round(dragDb_ * steps) / steps;
     if (std::abs(db - gainDb_) < 1e-4f) return;
     gainDb_ = db;
     if (onChange) onChange(gainDb_);
@@ -781,7 +978,7 @@ void OutputStrip::mouseDrag(const juce::MouseEvent& e) {
 void OutputStrip::mouseUp(const juce::MouseEvent&) {
     if (!dragging_) return;
     dragging_ = false;
-    if (onCommit) onCommit();
+    if (std::abs(gainDb_ - startDb_) > 1e-4f && onCommit) onCommit(); // a click alone is no undo step
 }
 
 void OutputStrip::mouseDoubleClick(const juce::MouseEvent&) {
@@ -810,6 +1007,14 @@ void FormPage::addRow(std::unique_ptr<juce::Component> c, int height) {
     content_.addAndMakeVisible(*c);
     entries_.push_back({std::move(c), height});
     relayout();
+}
+
+void FormPage::addSection(const juce::String& title, const juce::String& info, const juce::String& key, std::function<juce::String()> summary,
+                          bool openAtFirst) {
+    auto h = std::make_unique<SectionHeader>(title, info);
+    h->makeCollapsible(key, openAtFirst, std::move(summary));
+    h->onToggle = [this] { relayout(); };
+    addRow(std::move(h), 26);
 }
 
 void FormPage::addSpace(int height) { addRow(std::make_unique<juce::Component>(), height); }
@@ -863,8 +1068,22 @@ void FormPage::relayout() {
         groupTop = -1;
         y += 10;
     };
+    bool folded = false; // inside a closed section
     for (auto& e : entries_) {
         juce::Component* c = e.comp.get();
+        if (auto* h = dynamic_cast<SectionHeader*>(c)) {
+            folded = !h->isOpen();
+            if (folded) {
+                closeGroup();
+                if (buttonRowY_ >= 0) { y = buttonRowY_ + 36; buttonRowY_ = -1; }
+                h->setBounds(pad, y, w - 2 * pad, SectionHeader::kClosedHeight);
+                y += SectionHeader::kClosedHeight + 8;
+                continue;
+            }
+        } else {
+            c->setVisible(!folded);
+            if (folded) continue;
+        }
         if (isSettingRow(c)) {
             if (buttonRowY_ >= 0) { y = buttonRowY_ + 36; buttonRowY_ = -1; }
             const int h = juce::jmax(e.height, 38);
@@ -955,7 +1174,15 @@ void drawNoticePill(juce::Graphics& g, float leftLimit, float rightX, float cent
 
 ExpandRow::ExpandRow(juce::String title, bool open, std::function<void()> toggle)
     : title_(std::move(title)), open_(open), toggle_(std::move(toggle)) {
+    setTitle(title_);
     setMouseCursor(juce::MouseCursor::PointingHandCursor);
+    enableTabFocus(*this);
+}
+
+bool ExpandRow::keyPressed(const juce::KeyPress& k) {
+    if (!isActivateKey(k)) return false;
+    juce::MessageManager::callAsync([t = toggle_] { t(); });
+    return true;
 }
 
 void ExpandRow::paint(juce::Graphics& g) {
@@ -976,6 +1203,7 @@ void ExpandRow::paint(juce::Graphics& g) {
     g.strokePath(chev, juce::PathStrokeType(1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     g.setFont(uiFont(13.0f));
     g.drawText(title_, getLocalBounds().withTrimmedLeft(26), juce::Justification::centredLeft);
+    if (hasKeyboardFocus(false)) drawFocusRing(g, getLocalBounds().toFloat(), 6.0f);
 }
 
 void ExpandRow::mouseUp(const juce::MouseEvent& e) {
