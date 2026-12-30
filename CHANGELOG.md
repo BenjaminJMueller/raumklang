@@ -4,6 +4,7 @@ Jeder neue Stand erscheint als Version 0.1.N, die Einträge sind deshalb nach Da
 
 ## Unveröffentlicht
 
+- EQ: Jede Quelle, jeder Lautsprecher und alle Lautsprecher gemeinsam haben einen parametrischen EQ mit sechs Bändern (Glocke, Low Shelf, High Shelf, Hochpass, Tiefpass). Die Bänder lassen sich in der Kurve ziehen, auch während der Wiedergabe. Szenen speichern den EQ der Quellen mit und blenden ihn über.
 - Audiodateien als Quelle: WAV, AIFF, FLAC, Ogg und MP3 spielen direkt in der App, ohne DAW. Alle Dateien starten gemeinsam und bleiben aufs Sample zusammen, jede läuft in Schleife oder einmal. Eine Datei auf dem Fenster ablegen legt je Kanal eine Quelle an. Auf Wunsch startet die Wiedergabe beim Öffnen des Projekts, etwa für Installationen.
 - Regler: Das Mausrad scrollt den Inspector und verstellt keine Werte mehr, die unter dem Zeiger liegen. Mit Cmd (Windows, Linux: Strg) verstellt es den Regler. Mit Umschalttaste lässt sich jeder Regler zehnmal feiner ziehen, ein einfacher Klick auf den Wert öffnet die Eingabe.
 - Master-Fader: Er folgt der gezogenen Strecke und springt nicht mehr an die Stelle des Klicks. Ein Klick rechts auf die Leiste stellte den Master bisher sofort auf bis zu +12 dB.

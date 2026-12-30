@@ -2,8 +2,10 @@
 
 #include "Strings.h"
 
+#include <algorithm>
 #include <cmath>
 #include <map>
+#include <numeric>
 
 namespace rkui {
 namespace {
@@ -57,7 +59,7 @@ int EqCurve::hitHandle(juce::Point<float> p) const {
     int best = -1;
     float dist = 13.0f;
     for (int b = 0; b < rk::kEqBands; ++b) {
-        const float d = handlePos(b).getDistanceFrom(p) - (b == selected_ ? 2.0f : 0.0f); // the selected one lies on top
+        const float d = handlePos(b).getDistanceFrom(p) - (b == selected_ ? 4.0f : (settings_.bands[(size_t)b].on ? 2.0f : 0.0f)); // as they are drawn
         if (d < dist) { dist = d; best = b; }
     }
     return best;
@@ -120,11 +122,16 @@ void EqCurve::paint(juce::Graphics& g) {
         g.strokePath(curve([&](double hz) { return rk::eqResponseDb(settings_, hz, kRate); }),
                      juce::PathStrokeType(any ? 2.0f : 1.25f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     }
-    for (int k = 0; k <= rk::kEqBands; ++k) { // the selected point last, on top
-        const int b = k == rk::kEqBands ? selected_ : k;
-        if (k < rk::kEqBands && b == selected_) continue;
+    // Bands that are off first, then the active ones, the selected point on top.
+    std::array<int, rk::kEqBands> order;
+    std::iota(order.begin(), order.end(), 0);
+    auto rank = [this](int b) { return b == selected_ ? 2 : (settings_.bands[(size_t)b].on ? 1 : 0); };
+    std::stable_sort(order.begin(), order.end(), [&](int x, int y) { return rank(x) < rank(y); });
+    for (int b : order) {
         const bool on = settings_.bands[(size_t)b].on, strong = b == selected_ || b == hover_;
         const auto r = juce::Rectangle<float>(17.0f, 17.0f).withCentre(handlePos(b));
+        g.setColour(p.side);
+        g.fillEllipse(r);
         g.setColour(on ? p.accent : p.group);
         g.fillEllipse(r);
         g.setColour(strong ? p.text : (on ? p.accent : p.text3));
@@ -240,7 +247,13 @@ void addEqSection(FormPage& page, const juce::String& title, const juce::String&
         set(s);
         show();
     };
-    if (selectedBands().count(key) == 0) selectedBands()[key] = 2;
+    if (selectedBands().count(key) == 0) {
+        int first = 2;
+        const auto s = get();
+        for (int b = rk::kEqBands - 1; b >= 0; --b)
+            if (s.bands[(size_t)b].on) first = b;
+        selectedBands()[key] = first;
+    }
     show();
 
     curve->onSelect = [=](int b) { selectedBands()[key] = b; show(); };

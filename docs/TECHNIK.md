@@ -34,6 +34,10 @@ Jede Quelle hat eine Richtwirkung und eine Ausrichtung. Zeigt sie vom Hörplatz 
 
 Vor dem Limiter liegt ein 3D-Kompressor. Er misst den lautesten Ausgang und senkt alle Lautsprecher um denselben Betrag ab, so bleibt die räumliche Abbildung stehen. Danach begrenzt ein Limiter jeden Ausgang auf die eingestellte Ceiling.
 
+## EQ
+
+Quellen, einzelne Lautsprecher und alle Lautsprecher gemeinsam haben je sechs Bänder als State Variable Filter mit doppelter Genauigkeit. Änderungen laufen über 10 ms an die neuen Koeffizienten, deshalb knackt es beim Ziehen und Umschalten nicht. Der EQ einer Quelle liegt vor Panning, Hall-Send und Sub-Send, der EQ der Lautsprecher vor Verzögerung, Pegel und Kompressor.
+
 ## Subwoofer und Bassmanagement
 
 Jede Quelle speist den Subwoofer über ihren Sub-Send (Standard −∞). Position und Abstand der Quelle haben darauf keinen Einfluss. Der Subwoofer bekommt einen Tiefpass an der Trennfrequenz (40 bis 200 Hz, Standard 80 Hz, Linkwitz-Riley 4. Ordnung). Ohne Bassmanagement (Standard) laufen die Hauptlautsprecher im Vollbereich und der Subwoofer ergänzt sie. Eingeschaltet bekommen die Hauptlautsprecher den passenden Hochpass, dann kommt der Bass nur aus dem Subwoofer.

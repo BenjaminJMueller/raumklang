@@ -15,6 +15,7 @@ Raumklang ist eine frühe Version (0.1) und [mit KI entwickelt](#mit-ki-entwicke
 - Aufbauten von Stereo bis 7.1.4, Ring, Kuppel, Würfel und Donut als Vorlage, oder bis zu 128 frei platzierte Lautsprecher, auch ohne zentralen Hörplatz
 - Bis zu 64 Quellen aus Eingängen des Audio-Interfaces, DAW-Spuren, Audiodateien und Testsignalen
 - Panning mit VBAP, DBAP oder Ambisonics 3. Ordnung, passend zum Aufbau gewählt
+- Parametrischer EQ je Quelle, je Lautsprecher und für alle Lautsprecher gemeinsam
 - Hall mit fünf Raumtypen und getrennter Nachhallzeit für Tiefen, Mitten und Höhen
 - Lautsprecher einmessen mit einem Messmikrofon, Positionen auch mit dem LiDAR-Sensor eines iPhones
 - Kopfhörer-Wiedergabe mit Kopfmodell, zwei mitgelieferten Kunstköpfen (Neumann KU 100, KEMAR) oder eigenen SOFA-Dateien
@@ -72,7 +73,7 @@ Auf macOS und Windows sucht Raumklang bei jedem Start nach einer neuen Version u
 
 - Ohne laufende App gibt *Raumklang Quelle* einen Kanal pro Lautsprecher aus. Das geht nur in DAWs mit Mehrkanal-Spuren und bis 64 Lautsprecher.
 - Stumm und Solo der DAW wirken nicht auf Spuren, die über die App laufen. Das Plugin hat dafür eigene, automatisierbare Tasten.
-- Es gibt noch keine OSC-Fernsteuerung, keine Ambisonics-Eingänge, kein Head-Tracking und keine Entzerrung beim Einmessen.
+- Es gibt noch keine OSC-Fernsteuerung, keine Ambisonics-Eingänge, kein Head-Tracking und keinen EQ-Vorschlag aus der Einmessung.
 - Die iPhone-App ist noch nicht auf einem echten Gerät erprobt und muss mit Xcode selbst installiert werden.
 
 Was geplant ist, steht in der [Roadmap](docs/ROADMAP.md), was sich geändert hat, in den [Änderungen](CHANGELOG.md).

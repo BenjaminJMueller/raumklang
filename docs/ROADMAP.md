@@ -24,7 +24,7 @@ Quellen und Panning
 Lautsprecher und Raum
 
 - Lautsprechergruppen, gemeinsam verschieben und drehen
-- Entzerrung (EQ) je Lautsprecher beim Einmessen
+- EQ je Lautsprecher aus der Einmessung vorschlagen
 - Mehrere Hall-Zonen, frühe Reflexionen abhängig von der Quellposition
 
 Kopfhörer

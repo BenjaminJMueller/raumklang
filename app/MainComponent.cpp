@@ -2102,10 +2102,11 @@ void MainComponent::buildOutputPage() {
         }
     }
 
-    rkui::addEqSection(inspector_, tr("EQ für alle Lautsprecher"), tr("Wirkt auf alle Lautsprecher gleich, zusätzlich zum EQ des einzelnen Lautsprechers und vor dem Kompressor. Auf Kopfhörern wirkt er nicht."), "masterEq",
-        [this] { return scene_.masterEq; },
-        [this](const rk::EqSettings& e) { scene_.masterEq = e; applyScene(false); },
-        [this] { commit(); });
+    if (!scene_.headphones)
+        rkui::addEqSection(inspector_, tr("EQ für alle Lautsprecher"), tr("Wirkt auf alle Lautsprecher gleich, zusätzlich zum EQ des einzelnen Lautsprechers und vor dem Kompressor. Auf Kopfhörern wirkt er nicht."), "masterEq",
+            [this] { return scene_.masterEq; },
+            [this](const rk::EqSettings& e) { scene_.masterEq = e; applyScene(false); },
+            [this] { commit(); });
 
     inspector_.addSection(tr("Kompressor"), tr("Ein Kompressor für alle Lautsprecher gemeinsam. Er misst den höchsten Pegel aller Ausgänge und senkt alle um denselben Betrag ab. Die räumliche Abbildung bleibt dadurch erhalten.\n\n"
         "Knee rundet den Einsatz am Threshold, Make-up hebt den Pegel nach der Kompression an. Der Limiter folgt danach."), "comp", [this] { return scene_.compressor ? rkui::num(scene_.compThresholdDb, 1) + " dBFS, " + rkui::num(scene_.compRatio, 1) + ":1" : tr("Aus"); });
@@ -2601,6 +2602,7 @@ void MainComponent::runScreenshotTour(const juce::File& folder) {
                     juce::jlimit(300, 8000, size.fromFirstOccurrenceOf("x", false, true).getIntValue()));
         if (project.isNotEmpty()) openProjectFile(juce::File::getCurrentWorkingDirectory().getChildFile(project));
         else startDemo();
+        if (project.isNotEmpty()) selSpeaker_ = 0; // shows the settings of a speaker as well
     });
     const char* names[] = {"10-lautsprecher", "11-quellen", "12-raum", "13-ausgabe"};
     for (int st = 0; st < 4; ++st)

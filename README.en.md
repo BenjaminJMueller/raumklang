@@ -15,6 +15,7 @@ Raumklang is an early version (0.1) and was [developed with AI](#developed-with-
 - Presets from stereo to 7.1.4, ring, dome, cube and donut, or up to 128 freely placed speakers, also without a central listening position
 - Up to 64 sources from audio interface inputs, DAW tracks, audio files and test signals
 - Panning with VBAP, DBAP or 3rd-order Ambisonics, chosen to suit the setup
+- Parametric EQ per source, per speaker and for all speakers together
 - Reverb with five room types and separate decay times for lows, mids and highs
 - Speaker calibration with a measurement microphone, positions also with the LiDAR sensor of an iPhone
 - Headphone playback with a head model, two included dummy heads (Neumann KU 100, KEMAR) or your own SOFA files
@@ -72,7 +73,7 @@ On macOS and Windows, Raumklang looks for a new version at every start and insta
 
 - Without the app running, *Raumklang Quelle* outputs one channel per speaker. This only works in DAWs with multichannel tracks and with up to 64 speakers.
 - The DAW's mute and solo do not affect tracks that play through the app. The plugin has its own buttons for this, which can be automated.
-- There is no OSC remote control, no Ambisonics input, no head tracking and no EQ in the speaker calibration yet.
+- There is no OSC remote control, no Ambisonics input, no head tracking and no EQ suggestion from the speaker calibration yet.
 - The iPhone app has not been tried on a real device yet and has to be installed with Xcode.
 
 The [roadmap](docs/ROADMAP.md) shows what is planned and the [changelog](CHANGELOG.md) what has changed (both in German).
