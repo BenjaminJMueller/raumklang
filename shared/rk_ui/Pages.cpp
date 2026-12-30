@@ -1,4 +1,5 @@
 #include "Pages.h"
+#include "EqEditor.h"
 #include "ReverbPanel.h"
 #include "Visuals.h"
 
@@ -255,6 +256,15 @@ void buildLayoutPage(FormPage& page, PageContext ctx, int sel, std::function<voi
             ctx.changed(true);
             ctx.commit();
         };
+        addEqSection(page, tr("EQ"), tr("Korrigiert den Klang dieses Lautsprechers. Wirkt bei der Ausgabe über Lautsprecher, auf Kopfhörern nicht. Ein EQ für alle Lautsprecher gemeinsam steht unter Ausgabe."), "speakerEq",
+            [ctx, sel] { return sel < (int)ctx.scene->layout.speakers.size() ? ctx.scene->layout.speakers[(size_t)sel].eq : rk::EqSettings(); },
+            [ctx, sel](const rk::EqSettings& e) {
+                if (sel >= (int)ctx.scene->layout.speakers.size()) return;
+                ctx.scene->layout.speakers[(size_t)sel].eq = e;
+                ctx.changed(false);
+            },
+            ctx.commit);
+        page.add(std::make_unique<SectionHeader>(juce::String()), 1); // ends the section above
         auto* rm = page.add(makeButton(tr("Entfernen"), false, true), 30);
         rm->getProperties().set("danger", true);
         rm->onClick = [ctx, sel, selectSpeaker] {

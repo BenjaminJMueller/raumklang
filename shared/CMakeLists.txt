@@ -56,6 +56,7 @@ target_sources(rk_shared INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/rk_ui/View3D.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/rk_ui/Visuals.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/rk_ui/Pages.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/rk_ui/EqEditor.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/rk_ui/Survey.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/rk_ui/Sofa.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/rk_ui/SofaGunzip.cpp)

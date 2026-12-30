@@ -91,6 +91,49 @@ rk::EngineConfig Scene::engineConfig() const {
     return c;
 }
 
+namespace {
+
+const char* const kEqTypes[] = {"bell", "lowShelf", "highShelf", "highPass", "lowPass"};
+
+/// Only the bands that differ from the default, so an unused EQ is an empty list.
+juce::var eqToVar(const rk::EqSettings& s) {
+    juce::Array<juce::var> list;
+    for (int i = 0; i < rk::kEqBands; ++i) {
+        const rk::EqBand& b = s.bands[(size_t)i];
+        if (b == rk::defaultEqBand(i)) continue;
+        auto* o = new juce::DynamicObject();
+        o->setProperty("band", i + 1);
+        o->setProperty("on", b.on);
+        o->setProperty("type", kEqTypes[(size_t)juce::jlimit(0, 4, (int)b.type)]);
+        o->setProperty("freqHz", b.freqHz);
+        o->setProperty("gainDb", b.gainDb);
+        o->setProperty("q", b.q);
+        list.add(juce::var(o));
+    }
+    return list;
+}
+
+rk::EqSettings eqFromVar(const juce::var& v) {
+    rk::EqSettings s;
+    if (const auto* a = v.getArray())
+        for (const auto& e : *a) {
+            const int i = e.isObject() ? getI(e, "band", 0, 0, 1000) - 1 : -1;
+            if (i < 0 || i >= rk::kEqBands) continue;
+            const rk::EqBand def = rk::defaultEqBand(i);
+            rk::EqBand& b = s.bands[(size_t)i];
+            b.on = getB(e, "on", false);
+            const juce::String type = getS(e, "type", {});
+            for (int t = 0; t < (int)rk::EqType::count; ++t)
+                if (type == kEqTypes[t]) b.type = static_cast<rk::EqType>(t);
+            b.freqHz = getF(e, "freqHz", def.freqHz, rk::kEqMinHz, rk::kEqMaxHz);
+            b.gainDb = getF(e, "gainDb", 0.0f, -rk::kEqMaxGainDb, rk::kEqMaxGainDb);
+            b.q = getF(e, "q", def.q, rk::kEqMinQ, rk::kEqMaxQ);
+        }
+    return s;
+}
+
+} // namespace
+
 juce::var layoutToVar(const rk::SpeakerLayout& l) {
     auto* o = new juce::DynamicObject();
     o->setProperty("name", juce::String(l.name));
@@ -108,6 +151,7 @@ juce::var layoutToVar(const rk::SpeakerLayout& l) {
         so->setProperty("group", s.group);
         so->setProperty("subwoofer", s.isSubwoofer);
         so->setProperty("enabled", s.enabled);
+        if (s.eq != rk::EqSettings()) so->setProperty("eq", eqToVar(s.eq));
         if (s.mute) so->setProperty("mute", true);
         if (s.solo) so->setProperty("solo", true);
         if (s.output != rk::Speaker::kOutputAuto) so->setProperty("output", s.output);
@@ -136,6 +180,7 @@ rk::SpeakerLayout layoutFromVar(const juce::var& v) {
             s.group = getI(e, "group", 0, 0, 63);
             s.isSubwoofer = getB(e, "subwoofer", false);
             s.enabled = getB(e, "enabled", true);
+            s.eq = eqFromVar(e.getProperty("eq", juce::var()));
             s.mute = getB(e, "mute", false);
             s.solo = getB(e, "solo", false);
             s.output = getI(e, "output", rk::Speaker::kOutputAuto, rk::Speaker::kOutputNone, rk::kMaxSpeakers - 1);
@@ -170,6 +215,7 @@ juce::var sourceToVar(const SourceInfo& x) {
     so->setProperty("yaw", x.yawDeg);
     so->setProperty("directivity", x.directivity);
     so->setProperty("doppler", x.doppler);
+    if (x.eqStored) so->setProperty("eq", eqToVar(x.eq));
     so->setProperty("mute", x.mute);
     so->setProperty("solo", x.solo);
     so->setProperty("motion", (int)x.motion);
@@ -196,6 +242,8 @@ SourceInfo sourceFromVar(const juce::var& e, int index) {
     x.yawDeg = getF(e, "yaw", 0.0f, -180.0f, 180.0f);
     x.directivity = getF(e, "directivity", 0.0f, 0.0f, 1.0f);
     x.doppler = getB(e, "doppler", false);
+    x.eq = eqFromVar(e.getProperty("eq", juce::var()));
+    x.eqStored = e.hasProperty("eq");
     x.mute = getB(e, "mute", false);
     x.solo = getB(e, "solo", false);
     // Older files only know the circle ("orbit").
@@ -324,6 +372,7 @@ juce::var sceneToVar(const Scene& s) {
     o->setProperty("limiter", s.limiter);
     o->setProperty("limiterCeilingDb", s.limiterCeilingDb);
     o->setProperty("limiterReleaseMs", s.limiterReleaseMs);
+    if (s.masterEq != rk::EqSettings()) o->setProperty("masterEq", eqToVar(s.masterEq));
     o->setProperty("compressor", s.compressor);
     o->setProperty("compThresholdDb", s.compThresholdDb);
     o->setProperty("compRatio", s.compRatio);
@@ -374,6 +423,7 @@ Scene sceneFromVar(const juce::var& v) {
     s.limiter = getB(v, "limiter", true);
     s.limiterCeilingDb = getF(v, "limiterCeilingDb", -0.1f, -20.0f, 0.0f);
     s.limiterReleaseMs = getF(v, "limiterReleaseMs", 80.0f, 1.0f, 2000.0f);
+    s.masterEq = eqFromVar(v.getProperty("masterEq", juce::var()));
     s.compressor = getB(v, "compressor", false);
     s.compThresholdDb = getF(v, "compThresholdDb", -18.0f, -60.0f, 0.0f);
     s.compRatio = getF(v, "compRatio", 3.0f, 1.0f, 20.0f);
@@ -394,6 +444,7 @@ Scene sceneFromVar(const juce::var& v) {
             if (static_cast<int>(s.sources.size()) >= kMaxSceneSources) break;
             if (!e.isObject()) continue;
             s.sources.push_back(sourceFromVar(e, static_cast<int>(s.sources.size())));
+            s.sources.back().eqStored = true;
         }
     }
     if (const auto* a = v.getProperty("snapshots", juce::var()).getArray()) {
@@ -441,6 +492,9 @@ bool regenerateLayout(Scene& s) {
     else if (id == "cube") l = rk::presets::cube(s.radius * 0.7071f);
     else if (id == "donut") l = rk::presets::donut(s.innerCount, s.innerRadius, s.outerCount, s.outerRadius, s.height);
     else return false;
+    // Dragging the radius must not lose the correction of the speakers.
+    if (l.speakers.size() == s.layout.speakers.size())
+        for (size_t i = 0; i < l.speakers.size(); ++i) l.speakers[i].eq = s.layout.speakers[i].eq;
     s.layout = l;
     return true;
 }

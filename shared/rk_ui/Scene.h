@@ -36,6 +36,9 @@ struct SourceInfo {
     float yawDeg = 0.0f;            // where it faces: 0 = towards the listener
     float directivity = 0.0f;       // 0 = all directions alike, 1 = strongly directed
     bool doppler = false;
+    rk::EqSettings eq;
+    /// False in snapshots from versions without EQ: recalling them leaves the EQ as it is.
+    bool eqStored = true;
     bool mute = false;
     bool solo = false;
     Motion motion = Motion::Off;
@@ -92,6 +95,7 @@ struct Scene {
     bool limiter = true;
     float limiterCeilingDb = -0.1f; // dBFS
     float limiterReleaseMs = 80.0f;
+    rk::EqSettings masterEq;        // for all speakers together, before the compressor
     // Compressor over all speakers together (one gain for all, the image stays in place).
     bool compressor = false;
     float compThresholdDb = -18.0f;

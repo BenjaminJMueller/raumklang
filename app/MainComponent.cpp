@@ -845,6 +845,7 @@ void MainComponent::applyScene(bool structural) {
             c.yawDeg = s.yawDeg;
             c.directivity = s.directivity;
             c.doppler = s.doppler;
+            c.eq.set(s.eq);
             c.mute = s.mute;
             c.solo = s.solo;
             c.active = true;
@@ -858,6 +859,9 @@ void MainComponent::applyScene(bool structural) {
         const auto off = rk::Engine::silencedSpeakers(scene_.layout);
         for (int m = 0; m < rk::kMaxSpeakers; ++m) host_.engine.setSpeakerSilenced(m, m < (int)off.size() && off[(size_t)m]);
     }
+    for (int m = 0; m < rk::kMaxSpeakers; ++m)
+        host_.engine.setSpeakerEq(m, m < (int)scene_.layout.speakers.size() ? scene_.layout.speakers[(size_t)m].eq : rk::EqSettings());
+    host_.engine.setMasterEq(scene_.masterEq);
     host_.engine.setReverb(scene_.reverb);
     host_.engine.reverbWetDb = scene_.reverbWetDb;
     host_.engine.masterGainDb = scene_.masterGainDb;
@@ -1690,6 +1694,15 @@ void MainComponent::buildSourcesPage() {
     addParam(tr("Distanzeffekt"), 0, 200, 1, "%", 0, 0, s.distanceAmount * 100.0, [](rkui::SourceInfo& x, double v) { x.distanceAmount = (float)v / 100.0f; })
         ->setTooltip(tr("Wie stark Abstand hörbar wird: leiser, dumpfer und später. 0 % schaltet das aus."));
 
+    rkui::addEqSection(inspector_, tr("EQ"), tr("Formt den Klang der Quelle, auch in Hall-Send und Sub-Send. Band 1 ist als Hochpass vorbereitet, etwa gegen Trittschall und Rumpeln."), "sourceEq",
+        [this, i] { return i < (int)scene_.sources.size() ? scene_.sources[(size_t)i].eq : rk::EqSettings(); },
+        [this, i](const rk::EqSettings& e) {
+            if (i >= (int)scene_.sources.size()) return;
+            scene_.sources[(size_t)i].eq = e;
+            applyScene(false);
+        },
+        [this] { commit(); });
+
     inspector_.addSection(tr("Abstrahlverhalten"), tr("Ein Sänger klingt von vorne hell und direkt, von hinten leiser und dumpfer. Der Hall-Send bleibt dabei gleich."), "directivity", [this, i] {
         if (i >= (int)scene_.sources.size()) return juce::String();
         const auto& x = scene_.sources[(size_t)i];
@@ -2088,6 +2101,11 @@ void MainComponent::buildOutputPage() {
             lvl->onCommit = [this] { commit(); };
         }
     }
+
+    rkui::addEqSection(inspector_, tr("EQ für alle Lautsprecher"), tr("Wirkt auf alle Lautsprecher gleich, zusätzlich zum EQ des einzelnen Lautsprechers und vor dem Kompressor. Auf Kopfhörern wirkt er nicht."), "masterEq",
+        [this] { return scene_.masterEq; },
+        [this](const rk::EqSettings& e) { scene_.masterEq = e; applyScene(false); },
+        [this] { commit(); });
 
     inspector_.addSection(tr("Kompressor"), tr("Ein Kompressor für alle Lautsprecher gemeinsam. Er misst den höchsten Pegel aller Ausgänge und senkt alle um denselben Betrag ab. Die räumliche Abbildung bleibt dadurch erhalten.\n\n"
         "Knee rundet den Einsatz am Threshold, Make-up hebt den Pegel nach der Kompression an. Der Limiter folgt danach."), "comp", [this] { return scene_.compressor ? rkui::num(scene_.compThresholdDb, 1) + " dBFS, " + rkui::num(scene_.compRatio, 1) + ":1" : tr("Aus"); });
