@@ -2,6 +2,9 @@
 
 #include <rk/binaural.hpp>
 
+#include <algorithm>
+#include <set>
+
 namespace rkui {
 namespace {
 
@@ -145,8 +148,11 @@ rk::SpeakerLayout layoutFromVar(const juce::var& v) {
 
 namespace {
 
+constexpr int kMaxSourceId = 1 << 30;
+
 juce::var sourceToVar(const SourceInfo& x) {
     auto* so = new juce::DynamicObject();
+    if (x.id > 0) so->setProperty("id", x.id);
     so->setProperty("name", x.name);
     so->setProperty("input", x.inputChannel);
     so->setProperty("test", static_cast<int>(x.test));
@@ -169,6 +175,7 @@ juce::var sourceToVar(const SourceInfo& x) {
 
 SourceInfo sourceFromVar(const juce::var& e, int index) {
     SourceInfo x;
+    x.id = getI(e, "id", 0, 0, kMaxSourceId);
     x.name = getS(e, "name", juce::String("Quelle") + " " + juce::String(index + 1));
     x.inputChannel = getI(e, "input", 0, 0, 63);
     x.test = static_cast<TestSignal>(getI(e, "test", 0, 0, 3));
@@ -263,6 +270,25 @@ Snapshot snapshotFromVar(const juce::var& v, int index) {
 }
 
 } // namespace
+
+void assignSourceIds(Scene& s) {
+    std::set<int> known; // every id in use, also by sources that only a snapshot remembers
+    for (const auto& x : s.sources) known.insert(x.id);
+    for (const auto& sn : s.snapshots)
+        for (const auto& x : sn.sources) known.insert(x.id);
+    int next = 1;
+    auto fresh = [&] {
+        while (known.count(next) != 0) ++next;
+        known.insert(next);
+        return next;
+    };
+    std::set<int> taken;
+    for (auto& x : s.sources)
+        if (x.id <= 0 || !taken.insert(x.id).second) {
+            x.id = fresh();
+            taken.insert(x.id);
+        }
+}
 
 juce::var sceneToVar(const Scene& s) {
     auto* o = new juce::DynamicObject();
@@ -366,6 +392,13 @@ Scene sceneFromVar(const juce::var& v) {
             if (e.isObject()) s.snapshots.push_back(snapshotFromVar(e, static_cast<int>(s.snapshots.size())));
         }
     }
+    // Projects from before the ids: the snapshots listed their sources in the order of the project.
+    const bool legacy = std::none_of(s.sources.begin(), s.sources.end(), [](const SourceInfo& x) { return x.id > 0; });
+    assignSourceIds(s);
+    if (legacy)
+        for (auto& sn : s.snapshots)
+            for (size_t i = 0; i < std::min(sn.sources.size(), s.sources.size()); ++i)
+                if (sn.sources[i].id <= 0) sn.sources[i].id = s.sources[i].id;
     return s;
 }
 

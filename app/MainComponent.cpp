@@ -812,6 +812,7 @@ void MainComponent::ensureInputs() {
 }
 
 void MainComponent::applyScene(bool structural) {
+    rkui::assignSourceIds(scene_); // new and duplicated sources
     for (const auto& s : scene_.sources)
         if (s.test == rkui::TestSignal::Off) {
             juce::MessageManager::callAsync([sp = juce::Component::SafePointer<MainComponent>(this)] { if (sp) sp->ensureInputs(); });
@@ -1371,6 +1372,12 @@ void MainComponent::recallSnapshot(int i) {
     fadeMs_ = scene_.snapshots[(size_t)i].fadeSec * 1000.0;
     fading_ = true;
     stepSnapshotFade(fadeStart_); // a fade time of 0 lands at once
+}
+
+void MainComponent::stopSnapshotFade() {
+    if (!fading_) return;
+    fading_ = false;
+    snapBar_.setActive(activeSnapshot_, 1.0f);
 }
 
 void MainComponent::stepSnapshotFade(double now) {
@@ -2112,6 +2119,7 @@ void MainComponent::addSource() {
     float r = 2.0f;
     for (const auto& sp : scene_.layout.speakers) r = std::max(r, rk::length(sp.position) * 0.7f);
     s.position = rk::toCartesian({std::fmod(30.0f + 47.0f * (float)n, 360.0f) - 180.0f, 0.0f, r});
+    stopSnapshotFade(); // a running fade still holds the old list of sources
     scene_.sources.push_back(s);
     selSource_ = n;
     if (step_ != StepSources) step_ = StepSources;
@@ -2139,6 +2147,7 @@ void MainComponent::addSpeaker() {
 
 void MainComponent::removeSource(int i) {
     if (i < 0 || i >= (int)scene_.sources.size()) return;
+    stopSnapshotFade(); // a running fade would bring the source back
     scene_.sources.erase(scene_.sources.begin() + i);
     if (selSource_ == i) selSource_ = juce::jmin(i, (int)scene_.sources.size() - 1);
     else if (selSource_ > i) --selSource_;
@@ -2153,6 +2162,8 @@ void MainComponent::duplicateSource(int i) {
     rkui::SourceInfo copy = v[(size_t)i];
     copy.name = copy.name + " " + tr("Kopie");
     copy.solo = false;
+    copy.id = 0; // its own source, not known to any snapshot
+    stopSnapshotFade(); // a running fade still holds the old list of sources
     const rk::Polar p = rk::toPolar(copy.position);
     copy.position = rk::toCartesian({std::fmod(p.azimuthDeg - 20.0f + 540.0f, 360.0f) - 180.0f, p.elevationDeg, p.distance});
     v.insert(v.begin() + i + 1, copy);

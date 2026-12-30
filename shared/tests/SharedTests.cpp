@@ -53,6 +53,7 @@ void roundTrip() {
     s.bassManagement = true;
     s.crossoverHz = 110.0f;
     s.subLevelDb = -2.0f;
+    rkui::assignSourceIds(s); // the app does this before it saves
     rkui::Scene back;
     EXPECT(rkui::sceneFromJson(rkui::sceneToJson(s), back));
     EXPECT(back.name == s.name);
@@ -486,6 +487,68 @@ void snapshots() {
     }
 }
 
+void snapshotSourceIds() {
+    // Three sources with different levels, stored in a snapshot.
+    rkui::Scene s;
+    for (int i = 0; i < 3; ++i) {
+        rkui::SourceInfo x;
+        x.name = juce::String::charToString((juce::juce_wchar)('A' + i));
+        x.gainDb = -10.0f * (float)(i + 1);
+        x.inputChannel = i;
+        s.sources.push_back(x);
+    }
+    rkui::assignSourceIds(s);
+    EXPECT(s.sources[0].id > 0 && s.sources[0].id != s.sources[1].id && s.sources[1].id != s.sources[2].id);
+    s.snapshots.push_back(rkui::captureSnapshot(s, {}, "1", 0.0f));
+
+    auto recall = [](const rkui::Scene& from) {
+        rkui::Scene out;
+        rkui::blendSnapshot(out, from, from.snapshots[0], 1.0f);
+        return out.sources;
+    };
+    auto near = [](float a, float b) { return std::abs(a - b) < 1e-4f; };
+
+    // Removing a source leaves the others with their own values.
+    rkui::Scene removed = s;
+    removed.sources.erase(removed.sources.begin());
+    for (auto& x : removed.sources) x.gainDb = 0.0f;
+    const auto r = recall(removed);
+    EXPECT(r.size() == 2 && near(r[0].gainDb, -20.0f) && r[0].inputChannel == 1 && near(r[1].gainDb, -30.0f) && r[1].inputChannel == 2);
+
+    // A copy in between is unknown to the snapshot and stays as it is.
+    rkui::Scene copied = s;
+    rkui::SourceInfo copy = copied.sources[0];
+    copy.id = 0;
+    copy.gainDb = 5.0f;
+    copied.sources.insert(copied.sources.begin() + 1, copy);
+    rkui::assignSourceIds(copied);
+    const auto c = recall(copied);
+    EXPECT(c.size() == 4 && near(c[0].gainDb, -10.0f) && near(c[1].gainDb, 5.0f) && near(c[2].gainDb, -20.0f) && near(c[3].gainDb, -30.0f));
+
+    // A new source never takes over the id of a removed one that a snapshot remembers.
+    rkui::Scene added = removed;
+    added.sources.push_back({});
+    rkui::assignSourceIds(added);
+    EXPECT(added.sources.back().id != s.sources[0].id);
+
+    // The ids survive the project file.
+    rkui::Scene back;
+    EXPECT(rkui::sceneFromJson(rkui::sceneToJson(removed), back));
+    const auto b = recall(back);
+    EXPECT(b.size() == 2 && near(b[0].gainDb, -20.0f) && near(b[1].gainDb, -30.0f));
+
+    // Files without ids list the sources of a snapshot in the order of the project;
+    // ids that appear twice are repaired.
+    rkui::Scene old, twice;
+    EXPECT(rkui::sceneFromJson(R"({"format":"raumklang","sources":[{"gainDb":0},{"gainDb":0}],
+        "snapshots":[{"sources":[{"gainDb":-1},{"gainDb":-2}]}]})", old));
+    old.sources.erase(old.sources.begin());
+    const auto o = recall(old);
+    EXPECT(o.size() == 1 && near(o[0].gainDb, -2.0f));
+    EXPECT(rkui::sceneFromJson(R"({"format":"raumklang","sources":[{"id":7},{"id":7},{"id":-3}]})", twice));
+    EXPECT(twice.sources[0].id == 7 && twice.sources[1].id > 0 && twice.sources[1].id != 7 && twice.sources[2].id > 0);
+}
+
 void sofaFiles() {
     // A real SOFA file (MIT KEMAR, from libmysofa's sources): 710 directions at 44.1 kHz.
     const juce::File f(RK_TEST_SOFA);
@@ -852,6 +915,7 @@ int main() {
     visuals();
     surveys();
     snapshots();
+    snapshotSourceIds();
     sofaFiles();
     motions();
     controls();

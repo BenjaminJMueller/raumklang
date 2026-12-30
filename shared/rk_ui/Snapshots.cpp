@@ -51,10 +51,17 @@ DawTrackState blendDaw(const DawTrackState& from, const DawTrackState& to, float
 void blendSnapshot(Scene& out, const Scene& from, const Snapshot& to, float t) {
     t = juce::jlimit(0.0f, 1.0f, t);
     out.sources = from.sources;
-    const size_t n = std::min(from.sources.size(), to.sources.size());
-    for (size_t i = 0; i < n; ++i) {
+    for (size_t i = 0; i < from.sources.size(); ++i) {
         const SourceInfo& a = from.sources[i];
-        const SourceInfo& b = to.sources[i];
+        const SourceInfo* match = nullptr;
+        if (a.id > 0) {
+            for (const auto& x : to.sources)
+                if (x.id == a.id) { match = &x; break; }
+        } else if (i < to.sources.size() && to.sources[i].id <= 0) {
+            match = &to.sources[i]; // ids not assigned yet
+        }
+        if (match == nullptr) continue;
+        const SourceInfo& b = *match;
         SourceInfo& o = out.sources[i];
         o.position = blendPosition(a.position, b.position, t);
         o.gainDb = lerp(a.gainDb, b.gainDb, t);

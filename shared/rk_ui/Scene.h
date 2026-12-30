@@ -18,6 +18,9 @@ enum class Motion { Off = 0, Circle = 1, Figure8 = 2, Pendulum = 3, Spiral = 4, 
 constexpr int kNumMotions = 7;
 
 struct SourceInfo {
+    /// Stays with the source for the life of the project, so snapshots find it again after other
+    /// sources were added, removed or duplicated. 0 = not assigned yet (see assignSourceIds).
+    int id = 0;
     juce::String name;
     int inputChannel = 0;           // device input (0-based)
     TestSignal test = TestSignal::Off;
@@ -118,6 +121,10 @@ struct Scene {
 };
 
 constexpr int kMaxSceneSources = 64;
+
+/// Gives every source without an id, or with one that is already taken, a new one that no
+/// source and no snapshot uses.
+void assignSourceIds(Scene& s);
 
 /// Preset ids in menu order and their display names (German, translate with tr()).
 const juce::StringArray& presetIds();
