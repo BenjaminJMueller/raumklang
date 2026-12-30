@@ -1,8 +1,10 @@
 # Änderungen
 
+Jeder neue Stand erscheint als Version 0.1.N, die Einträge sind deshalb nach Datum geordnet.
+
 ## Unveröffentlicht
 
-- Szenen nach dem Entfernen oder Duplizieren einer Quelle: Eine gespeicherte Szene findet ihre Quellen jetzt über eine feste Kennung statt über die Reihenfolge. Bisher bekamen die folgenden Quellen beim Abruf Position, Pegel und Eingang einer anderen Quelle. Ältere Projekte werden beim Laden übernommen.
+- Audiodateien als Quelle: WAV, AIFF, FLAC, Ogg und MP3 spielen direkt in der App, ohne DAW. Alle Dateien starten gemeinsam und bleiben aufs Sample zusammen, jede läuft in Schleife oder einmal. Eine Datei auf dem Fenster ablegen legt je Kanal eine Quelle an. Auf Wunsch startet die Wiedergabe beim Öffnen des Projekts, etwa für Installationen.
 - Regler: Das Mausrad scrollt den Inspector und verstellt keine Werte mehr, die unter dem Zeiger liegen. Mit Cmd (Windows, Linux: Strg) verstellt es den Regler. Mit Umschalttaste lässt sich jeder Regler zehnmal feiner ziehen, ein einfacher Klick auf den Wert öffnet die Eingabe.
 - Master-Fader: Er folgt der gezogenen Strecke und springt nicht mehr an die Stelle des Klicks. Ein Klick rechts auf die Leiste stellte den Master bisher sofort auf bis zu +12 dB.
 - Ansicht: Ein Klick wählt nur noch aus. Verschoben wird erst ab drei Pixeln, und die Quelle springt dabei nicht mehr mit der Mitte unter den Zeiger. Liegen zwei Quellen dicht beieinander, gilt die nächste. Rechtsklick auf eine Quelle oder einen Lautsprecher öffnet das Menü. Im Schritt Lautsprecher treten die Quellen zurück, weil sie dort nicht beweglich sind.
@@ -12,123 +14,125 @@
 - Helles Theme: Die Reglerknöpfe haben eine Kante und verschwinden nicht mehr auf der weißen Karte, die Nummern der Lautsprecher sind dunkel, und der Text im Eingabefeld eines Werts ist beim Öffnen lesbar.
 - Listen: Die Zeilen der Lautsprecher und Quellen beginnen mit der Position und sind nicht mehr abgeschnitten. Der Ausgang steht nur noch dort, wo er von der Nummer des Lautsprechers abweicht.
 - Raumklang Quelle zeigt einen abgeschalteten Sub-Send oder Hall-Send als −∞ dB statt −80,0 dB.
-- Die App öffnet mit der Ansicht „Oben“ statt der geteilten Ansicht, wie die Plugins.
-- Bewegungsvorlagen im Plugin: „Raumklang Quelle“ hat einen Abschnitt Bewegung mit den Vorlagen Kreis, Wirbel, Acht, Pendel, Auf und ab und Zufall. Die Quelle bewegt sich damit selbst um ihre eingestellte Position, synchron zum Songtempo. Einstellbar sind die Dauer einer Runde (1/4 bis 32 Takte), die Weite und die Richtung. Automation ist dafür nicht nötig, und ein Bounce läuft genau wie die Wiedergabe, weil die Position allein von der Songposition abhängt. Alle vier Einstellungen lassen sich automatisieren.
-- macOS: Projektdateien (.raumklang) haben im Finder ein eigenes Symbol, ein Blatt mit dem App-Symbol, und öffnen sich per Doppelklick in Raumklang. Läuft die App schon, lädt sie das Projekt im offenen Fenster.
-- Über Raumklang: Das App-Symbol erscheint deckend. Bisher übernahm es die Transparenz der Rahmenlinie.
-- Änderungen im Update-Fenster: Das Fenster „Neue Version verfügbar“ listet wieder, was neu ist. Die Liste kam aus einem Abschnitt der Pull-Request-Beschreibung, den die letzten Pull Requests nicht hatten, deshalb blieb sie leer. Fehlt der Abschnitt, nimmt die CI jetzt die neuen Einträge aus CHANGELOG.md.
-- Einführung neu gestaltet: drei Seiten statt fünf und deutlich weniger Text. Die erste Seite zeigt eine kleine bewegte Szene mit Lautsprecherring, drei kreisenden Quellen und den Schallteilchen der App, die zweite die vier Bereiche, die dritte die Wahl zwischen Demo und eigenem Aufbau. Nach dem Update erscheint sie einmal von selbst, das geöffnete Projekt bleibt dabei erhalten.
-- Raumklang Quelle öffnet mit der Ansicht „Oben“. Bestehende Instanzen behalten ihre gespeicherte Ansicht.
-- macOS: Nach einem Update startet Raumklang wieder von selbst. Bisher lief das Skript nach dem Beenden gar nicht an, deshalb fehlten auch die neuen Plugins. Es startet jetzt ohne nohup, wartet nach dem Beenden kurz, meldet die neue App beim System an, prüft, ob sie läuft, und versucht es sonst erneut. Jeder Schritt steht in Update.log.
-- Aufnahme in der App: Der rote Knopf oben rechts nimmt die Lautsprechersignale auf, nach Kompressor und Limiter, als WAV mit 32 Bit Gleitkomma. Wahlweise entsteht eine Mehrkanal-Datei oder eine Monodatei je Lautsprecher, bei Kopfhörer-Ausgabe eine Stereodatei mit dem binauralen Signal. Format und Ordner stehen unter Ausgabe, Aufnahme. Das Return-Plugin ist dafür nicht mehr nötig.
-- CI robuster: Ein nicht erreichbares Paketverzeichnis eines Drittanbieters bricht den Linux-Build nicht mehr ab. Daran war das Release nach der Korrektur der Azimut-Automation gescheitert.
-- Hilfe mit Bildern: Jedes der acht Themen beginnt mit einer Grafik (Schritte, Lautsprecher-Layout mit Azimut und Trennfrequenz, Einmessen, Quellen mit Bewegung, Aufbau des Halls, Signalweg der Ausgabe, Szenenwechsel, Weg zwischen DAW und App). Die Abschnitte stehen in Karten. Die Grafiken folgen dem dunklen und hellen Theme.
-- ASIO unter Windows wird einmal und gezielt geöffnet: Beim Wechsel auf den Treiber „ASIO“ öffnete die App erst einen beliebigen Treiber (ASIO4ALL, falls installiert, sonst den ersten der Liste) und gleich darauf erneut. Jetzt öffnet sie einen Treiber einmal, und zwar den eines echten Interfaces vor einem Wrapper.
-- Absturz mit ASIO4ALL behoben: Ein geöffneter ASIO-Treiber wird nicht mehr geschlossen und neu geöffnet, wenn er anfangs kein Audio liefert. ASIO4ALL beendete die App in diesem Fall mit einer Zugriffsverletzung in asio4all64.dll.
-- Schutz vor fehlerhaften ASIO-Treibern: Beendet ein Treiber die App beim Öffnen, merkt sie sich das, öffnet ihn beim nächsten Start nicht von selbst wieder und nennt ihn unter Ausgabe.
-- Protokolle für die Fehlersuche: Audio.log nennt jedes geöffnete Audiogerät mit Abtastrate, Puffer und Kanälen, Absturz.log die Aufrufliste eines Absturzes. Beide liegen im Datenordner der App neben Update.log.
-- Automation über die Rückseite ohne Sprung: Der Azimut endet bei -180° und +180°, beide Werte sind hinten. Führt eine Automation dort über die Naht, verbindet die DAW die beiden Enden mit einer steilen Linie, und die Quelle raste für diesen Moment einmal quer durch die Front, hörbar und in der Ansicht sichtbar. Das Plugin hält jetzt die Position, solange der Azimut schneller läuft als jede echte Bewegung (über 2000° pro Sekunde), und übernimmt den neuen Wert danach.
-- Update auf dem Mac repariert: Nach einem Update blieb die alte Version als „Raumklang.app.alt“ im Programme-Ordner liegen, weil macOS dem Aufräum-Skript das Löschen einer App verweigert. Das Dock öffnete danach weiter diese alte Version, und das nächste Update landete unter falschem Namen und startete nicht. Jetzt entfernt die App ihre alte Version selbst, installiert immer nach „Raumklang.app“ und räumt liegen gebliebene alte Versionen beim Start weg.
-- Update-Protokoll ausführlicher: Es nennt, von wo die App läuft, wohin die neue Version kommt und ob Aufräumen und Neustart gelungen sind.
-- Update-Suche bei jedem Start: Die App fragt jetzt bei jedem Start nach einer neuen Version, bisher höchstens alle 20 Stunden. Ein Update, das am selben Tag erscheint, wird so beim nächsten Start angeboten.
-- Hilfe in der App: Über das Fragezeichen oben rechts, das Hilfe-Menü oder F1 öffnet sich eine Hilfe mit acht Themen: Überblick, Lautsprecher, Einmessen, Quellen, Raum, Ausgabe, Szenen und DAW-Plugins.
-- Kürzere Erklärungen: Die 16 längsten Texte hinter den (i)-Symbolen und in den Messanleitungen sind gekürzt und fachlich geschärft. Ausführliches steht jetzt in der Hilfe.
-- Zwei Kunstköpfe mitgeliefert: Unter HRTF stehen jetzt der Neumann KU 100 (TH Köln, 2702 Richtungen) und der KEMAR (MIT Media Lab, 710 Richtungen) direkt zur Wahl, ohne Datei und ohne Download. Der Download der App wächst dadurch um rund 4,6 MB.
-- HRTF-Wahl mit vier Karten: Kopfmodell, Kunstkopf KU 100, Kunstkopf KEMAR und eigene SOFA-Datei. Die Karte der eigenen Datei merkt sich die zuletzt verwendete.
-- Neuer Name des Repositorys: Update-Prüfung, Links in der App, im Windows-Setup und in der README zeigen auf github.com/BenjaminJMueller/Raumklang.
-- Doppler ohne Knackser: Lag die Laufzeit einer Quelle knapp über einer ganzen Zahl von Samples, las der Doppler-Effekt bei jedem Umlauf seiner Verzögerungsleitung ein Sample aus der Leitung einer anderen Quelle. Das war als einzelner Knackser mit dem Signal einer fremden Spur zu hören und ist behoben.
-- Lautsprecher stumm und solo: Die Blende dauert jetzt immer 10 ms. Bisher lief sie über einen Audioblock, bei kleinen Puffern von 32 oder 64 Samples also in unter 1,5 ms, was knacken konnte.
-- SOFA-Datei ins Fenster ziehen: Eine .sofa-Datei auf dem Fenster wird als HRTF-Satz übernommen. Die Ausgabe bleibt dabei, wie sie ist.
-- Zuletzt verwendete SOFA-Dateien: Unter HRTF stehen die letzten sechs Dateien zur Wahl, ein Klick wechselt zwischen ihnen, etwa zum Vergleich zweier Köpfe.
-- SOFA-Datei neben dem Projekt: Fehlt der gespeicherte Pfad, etwa auf einem anderen Rechner, nimmt Raumklang eine gleichnamige Datei aus dem Ordner des Projekts.
-- Über Raumklang: Im Hilfe-Menü (und auf dem Mac im App-Menü) zeigt ein Fenster App-Symbol, Version mit Build-Nummer und Copyright.
-- Linux-Download: Jedes Release enthält Raumklang-…-Linux-x86_64.tar.gz mit App, VST3-Plugins und install.sh, das ohne Administratorrechte installiert (Anwendungsmenü, ~/.vst3). README verlinkt Setup für Windows und Linux.
-- Subwoofer unabhängig vom Panning: Jede Quelle speist den Subwoofer über ihren Sub-Send (Standard −∞, also aus), Position und Abstand ändern daran nichts. Tiefpass an der Trennfrequenz, Linkwitz-Riley 4. Ordnung, Trennfrequenz 40 bis 200 Hz (Standard 80 Hz) und Sub-Pegel im Schritt Ausgabe.
-- Sub-Send je Quelle: in der App unter Klang, für DAW-Spuren auch in der App, im Plugin Raumklang Quelle als automatisierbarer Parameter.
-- Bassmanagement: Mit einem Subwoofer im Aufbau bekommen die Hauptlautsprecher einen Hochpass an der Trennfrequenz, dann kommt der Bass nur aus dem Subwoofer. Standardmäßig aus, die Hauptlautsprecher laufen dann im Vollbereich.
-- ASIO unter Windows: Unter Ausgabe → Treiber steht jetzt ASIO zur Wahl. Mehrkanal-Interfaces wie ein RME MADIface zeigen dann jeden Kanal einzeln statt der Stereopaare der WDM-Geräte. Beim ersten Start wählt Raumklang den ASIO-Treiber eines Interfaces selbst, das Routing zeigt die Kanalnamen des Treibers, und das Einstellungsfenster des Treibers (Puffergröße, Clock) lässt sich direkt öffnen.
-- Setup für Windows: Raumklang-…-Windows-Setup.exe installiert App und VST3-Plugins, legt einen Eintrag im Startmenü an und lässt sich unter Einstellungen → Apps entfernen. Updates aus der App laufen über dasselbe Setup.
-- Fenster unter Windows: Das Fenster passt immer auf den Bildschirm, auch bei 125 oder 150 % Skalierung, sodass Titelleiste und Schließen-Button sichtbar bleiben. Position und Größe bleiben zwischen den Starts erhalten, und die Titelleiste folgt dem dunklen oder hellen Erscheinungsbild.
-- Einführung auf kleinen Bildschirmen: Die Karte wird bei wenig Platz als Ganzes verkleinert, und die Texte brechen sauber um, statt abgeschnitten zu werden.
-- Lautsprecher stumm und solo: In den Schritten Lautsprecher und Ausgabe hat jeder Lautsprecher in der Seitenleiste M und S. Stumm und Solo wirken nur auf den Ausgang, das Panning bleibt gleich, und das Umschalten blendet kurz, ohne Knacken.
-- Audio-Interface ab- und wieder angesteckt: Die App bemerkt, wenn das gewählte Interface keinen Ton mehr liefert oder zurück ist, und öffnet es von selbst neu. Ein anderes Gerät zu wählen und wieder zurück ist nicht mehr nötig.
-- Update auf dem Mac: Die App ersetzt sich jetzt selbst, bevor sie sich beendet, Die alte Version bleibt als Sicherung liegen, bis der Austausch fertig ist. Scheitert das Ersetzen, liegt die neue Version in *Downloads/Raumklang-Update*.
-- Spuren aus der DAW ohne Aussetzer: Kommen die Audioblöcke aus der DAW unregelmäßig an (Last beim Verschieben, Wechsel der Schreibtische auf dem Mac), vergrößert die App ihren Puffer für die Spur selbst, statt hörbar auszusetzen.
-- Weniger Last im Hintergrund: Auf dem Mac nimmt App Nap der App keine Rechenzeit mehr, und ist das Fenster verdeckt oder auf einem anderen Schreibtisch, ruhen die Animationen.
-- Hall-Teilchen nach Hallzeit: Ein langer Nachhall zeigt deutlich mehr und langsamere Teilchen als ein kurzer, eine Kirche ist voll davon, ein Studio zeigt nur wenige.
-- Bewegungsmuster: Unter Bewegung gibt es neben der Kreisbahn jetzt Acht, Pendel, Spirale, Auf und ab und Zufällig. Jedes Muster beginnt an der aktuellen Position, das Tempo gilt in Durchläufen pro Minute.
-- README: Hinweis auf die Logic-Einstellung „CPU-sparend“ für Stumm und Solo.
-- Kopfhörer mit gemessenen HRTFs: Unter Ausgabe lässt sich für beide Kopfhörer-Wege statt des Kopfmodells eine SOFA-Datei (AES69) wählen. Raumklang faltet jeden Lautsprecher mit den gemessenen Impulsantworten der nächstgelegenen Richtung, andere Abtastraten werden beim Laden umgerechnet.
-- Stumm und Solo im Quelle-Plugin: Die Stumm- und Solo-Tasten der DAW erreichen kein Plugin. Raumklang Quelle hat deshalb eigene Tasten M und S, automatisierbar, und die App zeigt und schaltet sie in der Seitenleiste mit.
-- README: Praxistest mit zwölf Lautsprechern, Kopfhörer mit SOFA, neue Gliederung ohne fette Stichwörter.
-- Änderungslisten: CHANGELOG, Release-Notizen und Pull Requests ohne fette Stichwörter, als schlichte Liste.
-- Lautsprecher verschieben ohne Artefakte: Beim Ziehen eines Lautsprechers während der Wiedergabe blendet die Engine nicht mehr jedes Mal aus und ein, und die Verzögerungsleitungen der Lautsprecher bleiben gefüllt. Pegel, Laufzeit und Panning gleiten.
-- Dichterer Hall: Jede Rückkopplungsschleife des Nachhalls hat einen eigenen Allpass, und die Leitungen werden langsam moduliert. Die Fahne ist früher dicht und flattert bei leisen Signalanteilen nicht mehr.
-- Ausgang beim Anlegen: Im Schritt Lautsprecher lässt sich der Ausgang jedes Lautsprechers direkt unter dem Namen wählen.
-- Hall organischer: Die Hallteilchen ziehen auf gebogenen, gestreuten Bahnen zu den Lautsprechern statt in geraden Strahlen und bleiben beim Verschieben ruhig.
-- Nach dem Ruhezustand: Das Fenster zeichnet sich nach Standby und beim Zurückholen vollständig neu, statt mit hellem Hintergrund ohne Kopfzeile und Inspektor zu erscheinen.
-- Update-Fenster: installierte und neue Version nebeneinander, weicher Schein in der Statusfarbe, mehr Luft.
-- Hall fließt: Von jeder klingenden Quelle fließen Teilchen in der Hallfarbe zu den Lautsprechern, die sie nicht direkt spielen, dort hört man sie nur als Hall. Wie viel, folgt dem Hall-Send und dem Hallpegel.
-- Raumklang Return: Die Spuren in der Raumansicht bewegen sich nur noch, wenn wirklich Audio zurückkommt.
-- Tooltips mit runden Ecken wie die Menüs.
-- Englisch: Einmessen und iPhone-Messung sind vollständig übersetzt.
-- 3D-Kompressor: Ein Kompressor für alle Lautsprecher gemeinsam im Schritt Ausgabe, vor dem Limiter. Er misst den lautesten Ausgang und senkt alle um denselben Betrag ab, so bleibt die räumliche Abbildung stehen. Threshold, Ratio, Attack, Release, Knee und Make-up, Gain Reduction als Anzeige.
-- Routing: Im Schritt Ausgabe lässt sich jeder Lautsprecher auf einen beliebigen Ausgang des Audio-Interfaces legen oder ganz vom Interface trennen. Das Routing wird im Projekt gespeichert und gilt auch beim Einmessen.
-- Menüs mit runden Ecken: alle Menüs und Auswahllisten, auch das Hilfemenü (?).
-- Raumklang Return: Ruft die DAW das Plugin nicht auf (Spur nicht ausgewählt, kein Input-Monitoring, Wiedergabe gestoppt), sagt das Plugin das jetzt, statt still zu bleiben.
-- Alte Plugins weg: Die Plugin-Installation entfernt *Raumklang Raum* und *Raumklang Rückweg* früherer Versionen (Mac: AU und VST3, Windows: VST3).
-- Master-Streifen: zeigt die gesamte Gain Reduction von Kompressor und Limiter als „GR“.
-- Update repariert: Der Update-Dialog zeigt jetzt die Änderungen als Liste, den Download mit Fortschritt und jeden Fehler. Darf Raumklang sich nicht selbst ersetzen (App-Verwaltung von macOS, Start aus dem Disk-Image), sagt es das vor dem Beenden und legt die neue Version in *Downloads/Raumklang-Update*. Das Installationsskript löscht die alte App nicht mehr, wenn das Verschieben scheitert, schreibt *Update.log* und meldet beim nächsten Start, ob es geklappt hat.
-- Plugins ohne Terminal: Auf dem Mac stecken die Plugins signiert in Raumklang.app. Die App installiert sie beim ersten Start jeder Version selbst (AU und VST3 in ~/Library/Audio/Plug-Ins), über *Hilfe → Plugins installieren* jederzeit neu. *Plugins installieren.command* entfällt.
-- Dateinamen mit Version: Raumklang-0.1.N-mac.dmg, Raumklang-0.1.N-mac.zip und Raumklang-0.1.N-Windows.zip. Die Release-Notizen und der Update-Dialog nehmen die Punkte aus dem Pull Request statt „Merge pull request …“.
-- Systemschrift: Auf macOS und Windows nutzt die Oberfläche die Systemschrift (San Francisco, Segoe UI), Inter nur noch unter Linux.
-- Hilfemenü (?): Versionsnummer als Überschrift, Untermenüs für Darstellung und Sprache, Menüs im Stil der App.
-- Legende: *Signalverteilung* statt *Schallenergie*.
-- Einmessen: *Zurück* oben links statt *Beenden* unten. Der Ablauf steht als nummerierte Schritte direkt auf der Seite. *Mit dem iPhone einmessen* öffnet eine eigene Seite, die die Messung Schritt für Schritt erklärt.
-- DAW-Spuren: Pegel, Breite und Hall-Send lassen sich in der App einstellen. Das Plugin übernimmt die Werte, die DAW nimmt sie als Automation auf. Dafür gibt es einen zweiten kleinen Shared-Memory-Block, ältere Plugins laufen weiter.
-- Pause in der DAW: Hält die DAW an, blendet die App den Rest im Puffer aus statt ihn abzuschneiden. Das Plugin glättet den Sprung auf Stille beim Anhalten.
-- Limiter: Ceiling und Release einstellbar, Gain Reduction als Anzeige im Ausgabe-Schritt und im Master-Streifen.
-- Szenen: Beim Überblenden zwischen Räumen gleiten Größe und Pre-Delay des Halls, statt in der Verzögerungsleitung zu springen und zu knacken. Die Achsen der Raum-Diagramme gleiten mit. Ein (i) neben *Szenen* erklärt, was eine Szene speichert.
-- Quellen in der Seitenleiste: über ⋯ oder Rechtsklick umbenennen, duplizieren und entfernen, Entfernen auch mit der Entf-Taste.
-- Hall in der Visualisierung: Eine Wolke in der Farbe des Halls um jeden Lautsprecher, der Hall bekommt. Sie folgt dem Pegel, der in den Hall geht, und klingt mit der eingestellten Nachhallzeit aus.
-- Neue Oberfläche: eine gemeinsame Raumansicht in App und Plugins, wahlweise von oben, von vorne, beides nebeneinander oder in 3D. Weniger Text, Hinweise nur noch, wenn etwas nicht stimmt.
-- Raum: Nachhallzeit über die Frequenz als Kurve mit ziehbaren Punkten für Tiefen, Mitten und Höhen, darunter der Zeitverlauf mit Direktschall, frühen Reflexionen, Cluster und Nachhall. Raumtypen Studio, Kammer, Saal, Kirche und Platte. Der Hall hat dafür eine eigene Nachhallzeit für die Tiefen und getrennt regelbare frühe Reflexionen, Cluster und Nachhall bekommen.
-- Raumklang Quelle: Raumansicht mit den anderen DAW-Spuren, Name und Farbe der DAW-Spur, „Hall-Send“ statt Hall-Send, selten gebrauchte Einstellungen unter *Erweitert*. Spielt das Plugin ohne App, rechnet es Laufzeit und Pegel der Lautsprecher selbst ein.
-- Raumklang Return: Raumansicht mit allen Spuren und Pegel je Lautsprecher.
-- Raumklang Raum entfällt: Den Raum gibt es nur noch einmal, in der App und im Hall-Send jeder Quelle.
-- Ausgabe: Der Limiter wird erklärt.
-- DAW-Spuren in der App bewegen: Ziehen in der Raumansicht oder die Regler im Schritt Quellen schicken die Position an das Plugin zurück, die DAW nimmt sie als Automation auf.
-- Szenen: den ganzen Mix speichern und mit Überblendzeit abrufen, Leiste unter der Raumansicht mit Vorherige, Nächste, Aktualisieren und Neue Szene. Positionen blenden auf dem kürzesten Bogen über.
-- Neue Seitenleiste: M und S direkt in jeder Quellenzeile, unten fest ein Master-Streifen mit Master-Pegel und Pegelanzeige. Abtastrate und Latenz stehen unter dem Projektnamen.
-- Kopfhörer: Das Kopfmodell bekommt Ohrmuschel-Echos und eine Höhenabsenkung von hinten, damit vorne, hinten, oben und unten unterscheidbar werden. Neuer Modus *Binaural*: die Quellen erklingen frei um den Kopf, unabhängig von den Lautsprechern.
-- Schallteilchen: Zwischen jeder spielenden Quelle und ihren Lautsprechern leuchten viele kleine Teilchen. Ihre Dichte zeigt, wie viel Energie jeder Lautsprecher von der Quelle bekommt; sie funkeln an Ort und Stelle, in der Draufsicht, von vorne und in 3D.
-- Abstrahlverhalten: Richtwirkung und Ausrichtung je Quelle. Abgewandt klingt eine gerichtete Quelle leiser und dumpfer, der Hall-Send bleibt. Dazu ein Doppler-Effekt für bewegte Quellen.
-- Einmessen mit Mikrofon: Gleitton über jeden Lautsprecher, Laufzeit und Pegel angleichen, mit 4 bis 12 Messpunkten auch die Positionen (Multilateration, Verzögerung des Interfaces wird herausgerechnet). Hinweis auf vertauschte Kabel, Vorschau mit gestrichelter alter Position, Rückgängig.
-- iPhone-App „Raumklang Messen“: Lautsprecher mit LiDAR antippen, Position und Ausrichtung als Datei an Raumklang. Laden oder auf das Fenster ziehen.
-- Testraum: `RAUMKLANG_TESTRAUM=1` startet die App mit einem simulierten Raum und Mikrofon, zum Ausprobieren ohne Aufbau.
-- Schallteilchen überarbeitet: Sie erscheinen nur, solange eine Quelle Signal hat, folgen dem Pegel, sind weicher und ohne festes Muster. In der Legende heißt der Eintrag jetzt *Schallenergie*.
-- Schärfere Schrift: Die Oberfläche nutzt jetzt die eingebettete Schrift Inter statt der Standardschrift von JUCE (auf dem Mac Lucida Grande), ohne die Stammverstärkung der macOS-Textglättung. Text wirkt dadurch auf Retina-Displays dünner und klarer. Leere Hinweiskarten passen ihre Höhe dem Text an, „vorne“ verschwindet in der geteilten Ansicht nicht mehr hinter der Legende.
-- Mikrofon-Abfrage auf dem Mac: App und Plugins werden jetzt vollständig (ad hoc) signiert, mit Hardened Runtime und der Berechtigung für Audio-Eingänge. Bisher konnte macOS die Erlaubnis nicht speichern und fragte nach jedem Neustart des Audiogeräts, etwa nach dem Ruhezustand, erneut. Nach einem Update fragt macOS einmal, bis die App eine Developer ID hat.
-- Menüleiste auf dem Mac: Ablage (Neues Projekt, Demo, Öffnen, Sichern unter, iPhone-Messung laden), Bearbeiten (Rückgängig, Wiederholen), Darstellung (Bereiche ⌘1 bis ⌘4, Ansichten, Dunkel/Hell, Sprache) und Hilfe; *Nach Updates suchen …* im Raumklang-Menü. Neues Projekt und Demo fragen nach, wenn das aktuelle Projekt in keiner Datei gesichert ist.
-- 3D-Ansicht: Lautsprecher erscheinen als Boxen mit Abstrahlkegel, die Ausrichtung ist auf einen Blick zu sehen.
-- Lautsprecher in der Seitenleiste: über ⋯ oder Rechtsklick umbenennen, duplizieren, als Subwoofer markieren, abschalten, entfernen; *+ Lautsprecher hinzufügen* darunter.
-- Einmessen: eine ruhige Liste mit drei Wegen (Mikrofon, iPhone-Messung, Laufzeit und Pegel ausgleichen) statt vieler Knöpfe.
-- Raumtyp lässt sich auch rechts auswählen, die Pegelbalken in der Raumliste entfallen.
-- Hören über: drei erklärte Optionen *Lautsprecher*, *Kopfhörer, Anlage* und *Kopfhörer, frei*.
-- Info-Knöpfe: Jede Überschrift mit (i) öffnet beim Klick eine Erklärung, *Details und Hilfen* entfällt.
-- Einführung: fünf Seiten beim ersten Start statt Schrittnummern und Hinweisen unter der Ansicht, über *Hilfe* (?) wieder aufrufbar, ohne das Projekt zu verlieren.
-- Neue Quellen heißen „DAW-Spur 1, 2, …“, wenn die DAW keinen Spurnamen liefert, statt „void“.
-- Logic Pro: Die AU-Plugins werden in der CI mit `auval` geprüft.
+- Szenen nach dem Entfernen oder Duplizieren einer Quelle: Eine gespeicherte Szene findet ihre Quellen jetzt über eine feste Kennung statt über die Reihenfolge. Bisher bekamen die folgenden Quellen beim Abruf Position, Pegel und Eingang einer anderen Quelle. Ältere Projekte werden beim Laden übernommen.
+- Dokumentation neu gefasst: kürzere README, dazu ein Handbuch und eine Beschreibung der Technik auf Deutsch und Englisch.
 
-## 0.1.0 – 2026-11-18
+## 21. Dezember 2026
+
+- Die Einführung ist neu gestaltet, mit drei Seiten statt fünf und einer bewegten Szene. Nach dem Update erscheint sie einmal von selbst.
+- *Raumklang Quelle* hat Bewegungsvorlagen, synchron zum Songtempo: Kreis, Wirbel, Acht, Pendel, Auf und ab und Zufall. Dauer, Weite und Richtung sind einstellbar und automatisierbar.
+- Die App öffnet mit der Ansicht „Oben“.
+- Unter macOS haben Projektdateien (.raumklang) ein eigenes Symbol und öffnen sich per Doppelklick.
+- Das Fenster „Neue Version verfügbar“ listet wieder, was neu ist.
+- Das App-Symbol unter „Über Raumklang“ erscheint deckend.
+
+## 18. Dezember 2026
+
+- *Raumklang Quelle* öffnet mit der Ansicht „Oben“. Bestehende Instanzen behalten ihre Ansicht.
+- Unter macOS startet Raumklang nach einem Update wieder von selbst und bringt die neuen Plugins mit.
+
+## 16. Dezember 2026
+
+- Aufnahme in der App: Der rote Knopf oben rechts schreibt die Lautsprechersignale als WAV mit 32 Bit Gleitkomma, als Mehrkanal-Datei oder als Monodateien. Bei Kopfhörer-Ausgabe entsteht eine Stereodatei.
+- ASIO4ALL bringt die App nicht mehr zum Absturz.
+- ASIO-Treiber werden nur einmal geöffnet, der Treiber eines echten Interfaces hat Vorrang. Einen Treiber, der die App beim Öffnen beendet hat, öffnet sie nicht von selbst wieder.
+- Läuft eine Azimut-Automation hinten über ±180°, springt die Quelle nicht mehr quer durch die Front.
+- Für die Fehlersuche gibt es die Protokolle Audio.log und Absturz.log.
+
+## 14. Dezember 2026
+
+- Jedes Thema der Hilfe beginnt mit einer Grafik.
+- Unter macOS bleibt nach einem Update keine alte Version im Programme-Ordner zurück.
+- Die App sucht bei jedem Start nach einer neuen Version statt höchstens alle 20 Stunden.
+
+## 12. Dezember 2026
+
+- Hilfe in der App mit acht Themen, zu öffnen über das Fragezeichen oder F1.
+- Zwei Kunstköpfe sind enthalten: Neumann KU 100 (TH Köln) und KEMAR (MIT Media Lab).
+- Die Erklärungen hinter den (i)-Symbolen sind kürzer.
+- Das Repository heißt jetzt Raumklang.
+
+## 9. Dezember 2026
+
+- Der Doppler-Effekt knackt nicht mehr.
+- Stumm und Solo der Lautsprecher blenden immer 10 ms, auch bei kleinen Puffern.
+- SOFA-Dateien lassen sich auf das Fenster ziehen, die letzten sechs stehen zur Wahl. Liegt die Datei neben dem Projekt, wird sie auch auf einem anderen Rechner gefunden.
+
+## 2. Dezember 2026
+
+- ASIO unter Windows: Mehrkanal-Interfaces zeigen jeden Kanal einzeln, mit den Kanalnamen des Treibers.
+- Setup für Windows, das App und VST3-Plugins installiert.
+- Download für Linux mit App, VST3-Plugins und `install.sh`.
+- Der Subwoofer wird über einen Sub-Send je Quelle gespeist, unabhängig vom Panning. Trennfrequenz und Sub-Pegel sind einstellbar.
+- Bassmanagement mit Hochpass für die Hauptlautsprecher, standardmäßig aus.
+- Das Fenster passt unter Windows auch bei 125 oder 150 % Skalierung auf den Bildschirm und merkt sich Position und Größe.
+- „Über Raumklang“ zeigt Version und Build-Nummer.
+
+## 30. November 2026
+
+- Jeder Lautsprecher hat M und S in der Seitenleiste.
+- Wird das Audio-Interface ab- und wieder angesteckt, öffnet die App es von selbst neu.
+
+## 28. November 2026
+
+- Neue Bewegungsmuster in der App: Acht, Pendel, Spirale, Auf und ab und Zufällig.
+- Spuren aus der DAW setzen bei hoher Last nicht mehr aus, die App vergrößert ihren Puffer bei Bedarf.
+- App Nap bremst die App unter macOS nicht mehr. Ist das Fenster verdeckt, ruhen die Animationen.
+- Ein langer Nachhall zeigt mehr und langsamere Teilchen als ein kurzer.
+- Die App ersetzt sich beim Update auf dem Mac selbst, bevor sie sich beendet.
+
+## 22. bis 26. November 2026
+
+Oberfläche
+
+- Neue Raumansicht in App und Plugins: von oben, von vorne, geteilt oder in 3D. Lautsprecher erscheinen in 3D als Boxen mit Abstrahlkegel.
+- Schallteilchen zeigen, wie viel Energie jeder Lautsprecher von einer Quelle bekommt. Der Hall hat eine eigene Farbe.
+- Neue Seitenleiste mit M und S je Quelle und dem Master mit Pegelanzeige und Gain Reduction.
+- Erklärungen hinter jeder Überschrift mit (i).
+- Menüleiste unter macOS mit Tastenkürzeln.
+- Systemschrift unter macOS und Windows.
+- Nach dem Ruhezustand zeichnet sich das Fenster vollständig neu.
+
+Klang und Ausgabe
+
+- Kopfhörer mit gemessenen HRTFs aus SOFA-Dateien (AES69).
+- Neuer Modus *Kopfhörer, frei*, bei dem die Quellen unabhängig vom Layout um den Kopf erklingen.
+- Das Kopfmodell unterscheidet vorne, hinten, oben und unten deutlicher.
+- 3D-Kompressor für alle Lautsprecher gemeinsam, Limiter mit einstellbarem Ceiling und Release.
+- Der Hall ist dichter und hat getrennte Nachhallzeiten für Tiefen, Mitten und Höhen, dazu die Raumtypen Studio, Kammer, Saal, Kirche und Platte.
+- Richtwirkung, Ausrichtung und Doppler-Effekt je Quelle.
+- Lautsprecher lassen sich während der Wiedergabe ohne Aussetzer verschieben.
+- Jeder Lautsprecher lässt sich auf einen beliebigen Ausgang legen.
+
+Einmessen
+
+- Einmessen mit Mikrofon: Laufzeit und Pegel, mit 4 bis 12 Messpunkten auch die Positionen.
+- iPhone-App *Raumklang Messen* für Position und Ausrichtung mit LiDAR.
+
+Szenen
+
+- Den ganzen Mix speichern und mit Überblendzeit abrufen.
+
+DAW
+
+- DAW-Spuren lassen sich in der App bewegen und einstellen, die DAW nimmt die Werte als Automation auf.
+- *Raumklang Quelle* hat eigene, automatisierbare Tasten M und S.
+- *Raumklang Return* zeigt alle Spuren und meldet, wenn die DAW das Plugin nicht aufruft.
+- Beim Anhalten der DAW blendet die App aus, statt abzuschneiden.
+- *Raumklang Raum* entfällt, den Raum gibt es nur noch in der App.
+- Unter macOS installiert die App die Plugins beim ersten Start selbst.
+
+Updates
+
+- Der Update-Dialog zeigt Änderungen, Fortschritt und Fehler.
+- macOS fragt nicht mehr nach jedem Ruhezustand nach dem Mikrofon.
+
+## 0.1.0 – 18. November 2026
 
 Erste Version.
 
-- Lautsprecher: Vorlagen Stereo, Quadrofonie, 5.1, 7.1.4, Ring, Kuppel, Würfel und Donut, freies Setzen und Ziehen, Ausrichtung, Pegel und Verzögerung je Lautsprecher, *Abstände ausgleichen*, Prüfung des Layouts in Klartext.
-- Verfahren: VBAP 2D/3D mit virtuellen Lautsprechern und Breite, DBAP mit Richtwirkung (Donut), Ambisonics 3. Ordnung mit AllRAD, automatische Auswahl.
-- Quellen: Eingänge des Audio-Interfaces oder Testsignale, Position, Pegel, Breite, Hallanteil, Entfernungswirkung, *Kreisen*, Stumm und Solo.
-- Raum: Hall (FDN mit 16 Leitungen) mit Vorlagen und Reglern.
-- Ausgabe: direkt auf das Audiogerät, Kopfhörer-Vorschau, Lautsprechertest, Schutzbegrenzer.
-- DAW: Plugins *Raumklang Quelle* und *Raumklang Raum* (VST3, AU), gemeinsames Lautsprecher-Setup mit der App.
-- Oberfläche: vier Schritte, Einführung mit Demo beim ersten Start, Rückgängig, automatisches Sichern, Deutsch und Englisch.
-- Tests: Unit-Tests, Echtzeit-Sicherheit, Stresstests, Fuzzing, Sanitizer, Plugin-Host-Stresstest und pluginval in der CI auf macOS, Windows und Linux.
+- Vorlagen Stereo, Quadrofonie, 5.1, 7.1.4, Ring, Kuppel, Würfel und Donut, Lautsprecher frei platzierbar
+- Panning mit VBAP, DBAP und Ambisonics 3. Ordnung
+- Hall, Kopfhörer-Vorschau, Lautsprechertest und Limiter
+- Plugins *Raumklang Quelle* und *Raumklang Raum* (VST3, AU)
+- Rückgängig, automatisches Sichern, Deutsch und Englisch
