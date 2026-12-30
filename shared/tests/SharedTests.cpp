@@ -721,10 +721,12 @@ void controls() {
             return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(), p, juce::ModifierKeys(mods), 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
                                     &sl, &sl, now, p, now, 1, false);
         };
+        // Not compared with 0: on arm64 the slider's rounding to its step leaves 3e-15 there.
+        const double before = s.getValue();
         sl.mouseWheelMove(wheel(0), w);
-        EXPECT(s.getValue() == 0.0 && commits == 0);
+        EXPECT(s.getValue() == before && commits == 0);
         sl.mouseWheelMove(wheel(juce::ModifierKeys::commandModifier), w);
-        EXPECT(s.getValue() != 0.0 && commits == 1);
+        EXPECT(std::abs(s.getValue() - before) >= 0.05 && commits == 1);
     }
     {
         // Shift: a tenth of the way for the same mouse movement.
