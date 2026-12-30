@@ -16,7 +16,7 @@ std::vector<HelpTopic> helpTopics() {
              "# Ausgabe\n"
              "Audiogerät, Routing, Kopfhörer, Kompressor und Limiter.\n"
              "# Erklärungen\n"
-             "Hinter jedem (i) steht eine kurze Erklärung zur jeweiligen Einstellung.")},
+             "Hinter jedem (i) steht eine kurze Erklärung zur jeweiligen Einstellung. Abschnitte mit Pfeil öffnen sich mit einem Klick auf ihren Titel.")},
         {tr("Lautsprecher"),
          tr("# Layout\n"
              "Eine Vorlage wählen und die Lautsprecher in der Ansicht ziehen. Abstand und Azimut gelten vom Hörplatz aus: 0° ist vorne, positive Winkel liegen links.\n"
@@ -37,7 +37,9 @@ std::vector<HelpTopic> helpTopics() {
          tr("# Arten\n"
              "Eine Quelle ist ein Eingang des Audio-Interfaces, ein Testklang oder eine DAW-Spur über das Plugin „Raumklang Quelle“.\n"
              "# Position und Regler\n"
-             "Quellen in der Ansicht ziehen. Ein Doppelklick auf einen Regler setzt ihn zurück, ein Doppelklick auf den Wert erlaubt die Eingabe.\n"
+             "Quellen in der Ansicht ziehen. Ein Klick auf den Wert erlaubt die Eingabe, ein Doppelklick auf den Regler setzt ihn zurück. Mit gedrückter Umschalttaste bewegt sich der Regler zehnmal feiner.\n"
+             "# Tastatur\n"
+             "Pfeiltasten verschieben die ausgewählte Quelle um 0,1 m, mit Umschalttaste um 0,5 m. M schaltet sie stumm, S solo, Entf entfernt sie.\n"
              "# Klang\n"
              "Pegel, Breite, Hall-Send und Sub-Send je Quelle. Abstrahlung: Bei 100 % ist der Direktschall nach hinten 12 dB leiser und dumpfer. Doppler verzögert die Quelle um die Schalllaufzeit ihres Abstands (2,9 ms pro Meter), bei Bewegung ändert sich die Tonhöhe.\n"
              "# Bewegung\n"

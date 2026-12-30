@@ -462,7 +462,7 @@ void StageView::paint(juce::Graphics& g) {
             }
             g.setColour(col);
             g.strokePath(body, juce::PathStrokeType(1.2f), tf);
-            g.setColour(juce::Colours::white);
+            g.setColour(isDark() ? juce::Colours::white : p.text);
             g.setFont(uiFont(10.5f, true));
             g.drawText(juce::String(m + 1), juce::Rectangle<float>(c.x - 10, c.y - 8, 20, 16), juce::Justification::centred);
         }
@@ -477,6 +477,9 @@ void StageView::paint(juce::Graphics& g) {
     std::vector<int> order;
     for (int s = (int)scene_.sources.size() - 1; s >= 0; --s) if (s >= dimFrom_) order.push_back(s);
     for (int s = 0; s < (int)scene_.sources.size() && s < dimFrom_; ++s) order.push_back(s);
+    // While speakers are edited the sources cannot be moved: they step back.
+    const bool sourcesRest = target_ == EditTarget::Speakers;
+    if (sourcesRest) g.beginTransparencyLayer(0.35f);
     for (int s : order) {
         const auto& src = scene_.sources[(size_t)s];
         const auto c = toScreen(src.position);
@@ -571,6 +574,7 @@ void StageView::paint(juce::Graphics& g) {
                        juce::Rectangle<float>(c.x - 30, c.y + 20, 60, 14), juce::Justification::centred);
         }
     }
+    if (sourcesRest) g.endTransparencyLayer();
 
     paintCalibrationAbove(g);
     if (showLegend_) paintLegend(g);
@@ -584,15 +588,24 @@ void StageView::paint(juce::Graphics& g) {
 }
 
 int StageView::hitSource(juce::Point<float> pt) const {
-    for (int s = std::min((int)scene_.sources.size(), dimFrom_) - 1; s >= 0; --s)
-        if (toScreen(scene_.sources[(size_t)s].position).getDistanceFrom(pt) < 14.0f) return s;
-    return -1;
+    // The nearest one, so sources close together can still be told apart.
+    int best = -1;
+    float bestDist = 16.0f;
+    for (int s = std::min((int)scene_.sources.size(), dimFrom_) - 1; s >= 0; --s) {
+        const float d = toScreen(scene_.sources[(size_t)s].position).getDistanceFrom(pt);
+        if (d < bestDist) { bestDist = d; best = s; }
+    }
+    return best;
 }
 
 int StageView::hitSpeaker(juce::Point<float> pt) const {
-    for (int m = (int)scene_.layout.speakers.size() - 1; m >= 0; --m)
-        if (toScreen(scene_.layout.speakers[(size_t)m].position).getDistanceFrom(pt) < 14.0f) return m;
-    return -1;
+    int best = -1;
+    float bestDist = 16.0f;
+    for (int m = (int)scene_.layout.speakers.size() - 1; m >= 0; --m) {
+        const float d = toScreen(scene_.layout.speakers[(size_t)m].position).getDistanceFrom(pt);
+        if (d < bestDist) { bestDist = d; best = m; }
+    }
+    return best;
 }
 
 void StageView::mouseDown(const juce::MouseEvent& e) {
@@ -612,17 +625,33 @@ void StageView::mouseDown(const juce::MouseEvent& e) {
             if (onSpeakerSelected) onSpeakerSelected(dragSpeaker_);
         }
     }
+    dragMoved_ = false;
+    if (e.mods.isPopupMenu()) {
+        const int source = dragSource_, speaker = dragSpeaker_;
+        dragSource_ = dragSpeaker_ = -1;
+        dragging_ = false;
+        repaint();
+        const auto area = juce::Rectangle<int>(1, 1).withPosition(e.getScreenPosition());
+        if (source >= 0 && onSourceMenu) onSourceMenu(source, area);
+        else if (speaker >= 0 && onSpeakerMenu) onSpeakerMenu(speaker, area);
+        return;
+    }
     dragging_ = dragSource_ >= 0 || dragSpeaker_ >= 0;
+    if (dragSource_ >= 0) grabOffset_ = toScreen(scene_.sources[(size_t)dragSource_].position) - pt;
+    else if (dragSpeaker_ >= 0) grabOffset_ = toScreen(scene_.layout.speakers[(size_t)dragSpeaker_].position) - pt;
     repaint();
 }
 
 void StageView::mouseDrag(const juce::MouseEvent& e) {
     if (!dragging_) return;
+    // A click that slips by a pixel or two only selects.
+    if (!dragMoved_ && e.getDistanceFromDragStart() < 3) return;
+    dragMoved_ = true;
     auto snap = [this](juce::Point<float> q) {
         const float h = std::round((q.x - centre_.x) / scale_ * 2.0f) * 0.5f, v = std::round((centre_.y - q.y) / scale_ * 2.0f) * 0.5f;
         return juce::Point<float>{centre_.x + h * scale_, centre_.y - v * scale_};
     };
-    juce::Point<float> pt = e.position;
+    juce::Point<float> pt = e.position + grabOffset_;
     pt.x = juce::jlimit(0.0f, (float)getWidth(), pt.x);
     pt.y = juce::jlimit(0.0f, (float)getHeight(), pt.y);
     if (dragSource_ >= 0 && dragSource_ < (int)scene_.sources.size()) {
@@ -642,8 +671,8 @@ void StageView::mouseDrag(const juce::MouseEvent& e) {
 }
 
 void StageView::mouseUp(const juce::MouseEvent&) {
-    const bool was = dragging_;
-    dragging_ = false;
+    const bool was = dragging_ && dragMoved_;
+    dragging_ = dragMoved_ = false;
     dragSource_ = dragSpeaker_ = -1;
     if (panningStale_) {
         panningStale_ = false;

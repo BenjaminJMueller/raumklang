@@ -122,7 +122,15 @@ private:
     void showHelp();
     void startEmpty();
     void openProject();
+    /// Writes the project file at once; asks for a file name the first time.
+    void saveProject();
     void saveProjectAs();
+    juce::ScopedMessageBox saveErrorBox_;
+    double savedShownUntil_ = 0.0; // "Gesichert" under the project name until then
+    /// Arrow keys: moves the selected source or speaker in the plane of the view, in metres.
+    void nudgeSelection(float right, float up);
+    double nudgeCommitAt_ = 0.0;   // one undo step for a run of arrow keys
+    void duplicateSource(int i);
     void showHelpMenu();
     void setUiLanguage(bool german);
     void setUiTheme(bool dark);

@@ -17,7 +17,7 @@ inline bool levelsDiffer(const std::vector<float>& a, const std::vector<float>& 
 
 struct Palette {
     juce::Colour bg, side, bar, group, field, hover, select, stage, line, lineStrong;
-    juce::Colour text, text2, text3, accent, accentSoft, onAccent, ok, warn, bad;
+    juce::Colour text, text2, text3, accent, accentSoft, onAccent, onWarn, ok, warn, bad;
     juce::Colour track, knob, btnFace;
 };
 

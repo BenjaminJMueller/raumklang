@@ -11,6 +11,7 @@
 #include <rk_ui/Survey.h>
 #include <rk_ui/ReverbPanel.h>
 #include <rk_ui/Visuals.h>
+#include <rk_ui/Widgets.h>
 
 #include <random>
 
@@ -759,6 +760,147 @@ static void recorder() {
     dir.deleteRecursively();
 }
 
+/// A mouse event at `pos` for a press at `down` (both in the component's coordinates).
+juce::MouseEvent mouse(juce::Component& c, juce::Point<float> pos, juce::Point<float> down, int mods = 0) {
+    const auto now = juce::Time::getCurrentTime();
+    return {juce::Desktop::getInstance().getMainMouseSource(), pos, juce::ModifierKeys(mods | juce::ModifierKeys::leftButtonModifier),
+            0.0f, 0.0f, 0.0f, 0.0f, 0.0f, &c, &c, now, down, now, 1, pos != down};
+}
+
+void controls() {
+    const int shift = juce::ModifierKeys::shiftModifier;
+    {
+        // The wheel scrolls the page and leaves the value alone; with Cmd or Ctrl it changes it.
+        rkui::ParamSlider s("Pegel", -60, 12, 0.1, "dB", 1, 0);
+        s.setSize(320, 38);
+        int commits = 0;
+        s.onCommit = [&] { ++commits; };
+        juce::MouseWheelDetails w{};
+        w.deltaY = 0.5f;
+        auto& sl = s.slider();
+        const juce::Point<float> p{50.0f, 19.0f};
+        const auto now = juce::Time::getCurrentTime();
+        auto wheel = [&](int mods) {
+            return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(), p, juce::ModifierKeys(mods), 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+                                    &sl, &sl, now, p, now, 1, false);
+        };
+        // Not compared with 0: on arm64 the slider's rounding to its step leaves 3e-15 there.
+        const double before = s.getValue();
+        sl.mouseWheelMove(wheel(0), w);
+        EXPECT(s.getValue() == before && commits == 0);
+        sl.mouseWheelMove(wheel(juce::ModifierKeys::commandModifier), w);
+        EXPECT(std::abs(s.getValue() - before) >= 0.05 && commits == 1);
+    }
+    {
+        // Shift: a tenth of the way for the same mouse movement.
+        auto moved = [&](int mods) {
+            rkui::ParamSlider s("Pegel", 0, 100, 0.01, "%", 2, 0);
+            s.setSize(400, 38);
+            auto& sl = s.slider();
+            const juce::Point<float> a{(float)sl.getWidth() * 0.5f, 19.0f};
+            sl.mouseDown(mouse(sl, a, a, mods));
+            const double before = s.getValue();
+            sl.mouseDrag(mouse(sl, a.translated(40.0f, 0.0f), a, mods));
+            const double after = s.getValue();
+            sl.mouseUp(mouse(sl, a.translated(40.0f, 0.0f), a, mods));
+            return after - before;
+        };
+        const double coarse = moved(0), fine = moved(shift);
+        EXPECT(coarse > 5.0);
+        EXPECT(std::abs(fine * 10.0 - coarse) < 0.5);
+    }
+    {
+        // Master: a click anywhere on the track does not move it, dragging moves it by the distance.
+        rkui::OutputStrip m;
+        m.setSize(240, 64);
+        m.setGainDb(-30.0f);
+        int changes = 0;
+        float db = -30.0f;
+        int commits = 0;
+        m.onChange = [&](float v) { ++changes; db = v; };
+        m.onCommit = [&] { ++commits; };
+        const juce::Point<float> right{220.0f, 38.0f};
+        m.mouseDown(mouse(m, right, right));
+        m.mouseUp(mouse(m, right, right));
+        EXPECT(changes == 0 && commits == 0);
+        m.mouseDown(mouse(m, right, right));
+        m.mouseDrag(mouse(m, right.translated(-20.8f, 0.0f), right)); // a tenth of 208 px: 7.2 dB
+        EXPECT(std::abs(db + 37.0f) < 0.51f);
+    }
+    {
+        // View: a click (also one that slips by a pixel) selects and moves nothing, the nearest
+        // source wins, and a dragged source keeps its distance to the mouse.
+        rkui::Scene s;
+        s.presetId = "ring";
+        rkui::regenerateLayout(s);
+        for (float x : {0.0f, 0.2f}) {
+            rkui::SourceInfo src;
+            src.position = {x, 1.0f, 0.0f};
+            s.sources.push_back(src);
+        }
+        rkui::StageView v;
+        v.setSize(700, 700);
+        v.setScene(s);
+        int selected = -1, moves = 0, ends = 0;
+        rk::Vec3 last{};
+        v.onSourceSelected = [&](int i) { selected = i; };
+        v.onSourceMoved = [&](int, rk::Vec3 q) { ++moves; last = q; };
+        v.onDragEnd = [&] { ++ends; };
+        const auto a = v.toScreen(s.sources[0].position).translated(-6.0f, 0.0f);
+        v.mouseDown(mouse(v, a, a));
+        v.mouseDrag(mouse(v, a.translated(1.0f, 0.0f), a));
+        v.mouseUp(mouse(v, a.translated(1.0f, 0.0f), a));
+        EXPECT(selected == 0 && moves == 0 && ends == 0);
+        v.mouseDown(mouse(v, a, a));
+        v.mouseDrag(mouse(v, a.translated(0.0f, -50.0f), a));
+        v.mouseUp(mouse(v, a.translated(0.0f, -50.0f), a));
+        EXPECT(moves == 1 && ends == 1);
+        EXPECT(std::abs(last.x) < 0.01f && last.y > 1.1f);
+    }
+    {
+        // A folded section hides its rows and nothing else, and remembers that it is open.
+        rkui::FormPage page;
+        page.setSize(320, 600);
+        page.addSection("Limiter", "Info", "test-section", [] { return juce::String("Aus"); });
+        auto* inside = page.add(std::make_unique<rkui::ParamSlider>("Ceiling", -20, 0, 0.1, "dBFS", 1, 0), 32);
+        page.add(std::make_unique<rkui::SectionHeader>("Danach"), 26);
+        auto* after = page.add(std::make_unique<rkui::ParamSlider>("Pegel", -20, 0, 0.1, "dB", 1, 0), 32);
+        EXPECT(!inside->isVisible() && after->isVisible());
+        const int closedY = after->getY();
+        auto* header = dynamic_cast<rkui::SectionHeader*>(inside->getParentComponent()->getChildComponent(0));
+        EXPECT(header != nullptr && header->keyPressed(juce::KeyPress(juce::KeyPress::returnKey)));
+        EXPECT(inside->isVisible() && inside->getHeight() > 0 && after->getY() > closedY);
+        EXPECT(rkui::sectionStates().contains("test-section=1"));
+    }
+    {
+        // Keyboard: arrow keys change a segmented control and stop at its ends.
+        rkui::Segmented seg({"A", "B"}, false);
+        int chosen = -1;
+        seg.onChange = [&](int i) { chosen = i; };
+        EXPECT(seg.keyPressed(juce::KeyPress(juce::KeyPress::rightKey)) && chosen == 1);
+        chosen = -1;
+        EXPECT(seg.keyPressed(juce::KeyPress(juce::KeyPress::rightKey)) && chosen == -1);
+        EXPECT(!seg.keyPressed(juce::KeyPress('x')));
+    }
+    {
+        // Secondary text stays readable: at least 4.5:1 on every surface, in both themes.
+        auto lum = [](juce::Colour c) {
+            auto f = [](float v) { return v <= 0.04045f ? v / 12.92f : std::pow((v + 0.055f) / 1.055f, 2.4f); };
+            return 0.2126f * f(c.getFloatRed()) + 0.7152f * f(c.getFloatGreen()) + 0.0722f * f(c.getFloatBlue());
+        };
+        for (bool dark : {true, false}) {
+            rkui::setDarkMode(dark);
+            const auto& p = rkui::palette();
+            for (auto bg : {p.bg, p.side, p.bar, p.stage})
+                for (auto fg : {p.text2, p.text3}) {
+                    const float l1 = lum(bg.overlaidWith(fg)), l2 = lum(bg);
+                    EXPECT((std::max(l1, l2) + 0.05f) / (std::min(l1, l2) + 0.05f) >= 4.5f);
+                }
+        }
+        rkui::setDarkMode(true);
+    }
+}
+
 int main() {
     juce::ScopedJuceInitialiser_GUI init;
     recorder();
@@ -776,6 +918,7 @@ int main() {
     snapshotSourceIds();
     sofaFiles();
     motions();
+    controls();
     std::printf("%s (%d failures)\n", failures == 0 ? "ALL SHARED TESTS PASSED" : "SHARED TESTS FAILED", failures);
     return failures == 0 ? 0 : 1;
 }
