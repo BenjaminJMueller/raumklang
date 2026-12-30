@@ -1,45 +1,42 @@
 # Roadmap
 
-Stabilität geht vor neuen Funktionen. Jede Phase wird erst abgeschlossen, wenn ihre Tests in der CI auf macOS, Windows und Linux grün sind, auch unter den Sanitizern.
+Stabilität geht vor neuen Funktionen. Eine Funktion gilt erst als fertig, wenn ihre Tests auf macOS, Windows und Linux laufen. Termine gibt es nicht, Vorschläge und Fehler gern als [Issue](https://github.com/BenjaminJMueller/Raumklang/issues).
 
-## Phase 1: Grundlage (0.1, erledigt)
+## In Arbeit
 
-- Engine ohne Abhängigkeiten: VBAP 2D/3D, DBAP mit Richtwirkung (Donut), Ambisonics 3. Ordnung, FDN-Hall, Kopfhörer-Vorschau, Limiter
-- Standalone-App mit vier Schritten (Lautsprecher, Quellen, Raum, Ausgabe), Einführung mit Demo, Rückgängig, automatisches Sichern
-- Plugins *Raumklang Quelle* und *Raumklang Return* (VST3, AU, Standalone) mit gemeinsamem Lautsprecher-Setup
-- Tests: Unit, Echtzeit-Sicherheit (keine Speicherreservierung im Audio-Thread), Stress, Fuzzing, ASan/UBSan/TSan, Plugin-Host-Stresstest, pluginval
+- Stumm und Solo der Spuren aus Logic Pro in der App übernehmen (Mackie Control). Der Test in Logic steht noch aus.
 
-## Phase 2: Ohne Routing aus der DAW in die App (0.2)
+## Geplant
 
-Die DAW soll ihren Ton ohne virtuelle Audiogeräte oder Audio-Server an die App geben.
+Steuerung und Anschluss
 
-- Erledigt: direkte Verbindung vom Plugin *Quelle* zur App über Shared Memory: Jede Spur bleibt Mono oder Stereo, die App rechnet und spielt auf das Audiogerät. Funktioniert damit auch in Ableton Live und Logic, ohne virtuelle Audiogeräte.
-- Erledigt: Positionen aus der DAW-Automation erscheinen live in der App, Spuren lassen sich in der App verschieben.
-- Erledigt: Lautsprecher lassen sich während der Wiedergabe ohne hörbare Blende verschieben.
+- OSC-Fernsteuerung für Position, Pegel und Breite, kompatibel zu ADM-OSC
+- Ambisonics-Eingänge (1. bis 3. Ordnung), Ambisonics als Ausgang und Aufnahme
+- Stereo-Mischung als eigene Ausgabe und als zusätzliche Aufnahme
 
-## Phase 3: Mehr Funktionen (0.3)
+Quellen und Panning
 
-- OSC-Fernsteuerung (Positionen, Pegel, Breite), kompatibel zu ADM-OSC
-- Stereo-Mischung als zusätzliche Aufnahme neben den Lautsprechersignalen (die Aufnahme der Lautsprecherausgänge als Mehrkanal-WAV oder Monodateien und des Kopfhörersignals ist umgesetzt)
-- Breite getrennt nach horizontal und vertikal
 - Direktausgänge: eine Quelle unverändert auf einen bestimmten Lautsprecher
-- Verfahren je Quelle wählbar (z. B. ein Teil der Quellen über DBAP, der Rest über VBAP)
-- Stereo-Mischung als eigene Ausgabe
-- Lautsprechergruppen im Layout, gemeinsam verschieben und drehen
-- Erledigt: Kopfhörer-Wiedergabe mit gemessenen HRTFs aus SOFA-Dateien. Offen: Interpolation zwischen Messrichtungen, Head-Tracking
-- bis 256 Lautsprecher und Quellen
-- Ambisonics-Eingänge (1. bis 3. Ordnung) und Ambisonics-Ausgang bzw. -Aufnahme
-- Bahnen für Quellen (Kreis, Ellipse, Spirale, Pendel, Zufall) zusätzlich zu *Kreisbahn*
+- Panning-Verfahren je Quelle wählbar
+- Breite getrennt nach horizontal und vertikal
+- Bis 256 Lautsprecher und Quellen
 
-## Phase 4: Aufbau vor Ort (0.4)
+Lautsprecher und Raum
 
-- Mehrere Räume / Hall-Zonen, Frühreflexionen abhängig von der Quellposition
-- Entzerrung (EQ) je Lautsprecher beim Einmessen. Position, Laufzeit und Pegel werden schon gemessen (Mikrofon oder iPhone).
-- Szenen und Übergänge für Theater und Installationen (Grundlage erledigt: Szenen mit Überblendzeit)
-- Bassmanagement mit Subwoofern (erledigt: Crossover, Sub-Pegel, Sub-Send je Quelle)
+- Lautsprechergruppen, gemeinsam verschieben und drehen
+- Entzerrung (EQ) je Lautsprecher beim Einmessen
+- Mehrere Hall-Zonen, frühe Reflexionen abhängig von der Quellposition
 
-## Phase 5: Veröffentlichung (1.0)
+Kopfhörer
 
-- Installer für macOS (signiert und notarisiert) und Windows (signiert), automatische Releases aus der CI
-- Handbuch mit Beispielen für gängige Aufbauten
-- Erprobung an echten Mehrkanal-Aufbauten, Rückmeldungen einarbeiten
+- Interpolation zwischen den gemessenen HRTF-Richtungen
+- Head-Tracking
+
+## Vor Version 1.0
+
+- App und Plugins für macOS signiert und notarisiert, Setup für Windows signiert
+- *Raumklang Messen* auf echten Geräten erprobt
+- Beispiele für gängige Aufbauten im Handbuch
+- Erprobung an weiteren Mehrkanal-Aufbauten
+
+Was schon umgesetzt ist, steht in den [Änderungen](../CHANGELOG.md).
