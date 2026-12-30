@@ -9,6 +9,7 @@
 #include <rk_ui/StageView.h>
 #include <rk_ui/Strings.h>
 #include <rk_ui/Snapshots.h>
+#include <rk_ui/SpeakerList.h>
 #include <rk_ui/Survey.h>
 #include <rk_ui/ReverbPanel.h>
 #include <rk_ui/Visuals.h>
@@ -670,6 +671,97 @@ void equaliser() {
     EXPECT(legacy.masterEq.numActive() == 1 && legacy.masterEq.bands[1].freqHz == rk::kEqMinHz && legacy.masterEq.bands[1].gainDb == rk::kEqMaxGainDb);
 }
 
+void speakerLists() {
+    auto u = [](const char* s) { return juce::String::fromUTF8(s); };
+    auto near = [](float a, float b) { return std::abs(a - b) < 2e-3f; };
+    rkui::SpeakerList out;
+    juce::String error;
+    const rk::SpeakerLayout none;
+
+    // There and back, German and English, with everything the table holds.
+    auto l = rk::presets::dome({8, 6}, 3.0f, true);
+    l.speakers[1].name = "Links; \"hinten\"";
+    l.speakers[2].gainDb = -3.5f;
+    l.speakers[2].delayMs = 4.25f;
+    l.speakers[3].output = 40;
+    l.speakers[4].output = rk::Speaker::kOutputNone;
+    l.speakers[5].isSubwoofer = true;
+    rkui::setAimAngles(l.speakers[6], 45.0f, -20.0f);
+    for (bool german : {true, false}) {
+        const auto csv = juce::String::charToString(0xfeff) + rkui::speakerListToCsv(l, german);
+        EXPECT(rkui::speakerListFromText(csv, none, 3.0f, out, error));
+        EXPECT(out.layout.speakers.size() == l.speakers.size() && out.skippedLines == 0 && !out.fromCorner);
+        for (size_t i = 0; i < l.speakers.size() && i < out.layout.speakers.size(); ++i) {
+            const auto& a = l.speakers[i];
+            const auto& b = out.layout.speakers[i];
+            EXPECT(a.name == b.name && rk::length(a.position - b.position) < 2e-3f && near(a.gainDb, b.gainDb) && near(a.delayMs, b.delayMs));
+            EXPECT(a.output == b.output && a.isSubwoofer == b.isSubwoofer);
+            EXPECT(rk::length(a.aimDirection() - b.aimDirection()) < 5e-3f && (rk::length(a.aim) < 1e-6f) == (rk::length(b.aim) < 1e-6f));
+        }
+    }
+
+    // Units in the headings, columns in any order, a broken and an empty line.
+    EXPECT(rkui::speakerListFromText("z [mm]\tx [mm]\ty [mm]\tLabel\n1200\t-1500,5\t2000\tA\n\t\t\t\n0\t?\t1\tB\n0\t1500\t2000\tC\n", none, 3.0f, out, error));
+    EXPECT(out.layout.speakers.size() == 2 && out.skippedLines == 1 && near(out.layout.speakers[0].position.x, -1.5005f) && near(out.layout.speakers[0].position.z, 1.2f) && out.layout.speakers[1].name == "C");
+
+    // Angles, with units behind the values and without a distance.
+    EXPECT(rkui::speakerListFromText(u("Lautsprecher;Azimut (°);Elevation;Abstand\nL;30°;0;2,5 m\nR;-30;10;\n"), none, 4.0f, out, error));
+    EXPECT(out.layout.speakers.size() == 2 && near(rk::toPolar(out.layout.speakers[0].position).azimuthDeg, 30.0f) && near(rk::length(out.layout.speakers[0].position), 2.5f) && near(rk::length(out.layout.speakers[1].position), 4.0f));
+
+    // Without a heading.
+    EXPECT(rkui::speakerListFromText("-1.5,2,0\n1.5,2,0\n", none, 3.0f, out, error) && out.layout.speakers.size() == 2 && near(out.layout.speakers[1].position.x, 1.5f));
+    EXPECT(rkui::speakerListFromText("1;-1,5;2;0\n2;1,5;2;0\n", none, 3.0f, out, error) && near(out.layout.speakers[0].position.x, -1.5f) && out.layout.speakers[1].name == "2");
+    EXPECT(rkui::speakerListFromText("L,-1.5,2\nR,1.5,2\n", none, 3.0f, out, error) && out.layout.speakers[1].name == "R");
+
+    // Counted from a corner of the room.
+    EXPECT(rkui::speakerListFromText("x;y\n0;0\n8;0\n8;6\n0;6\n", none, 3.0f, out, error) && out.fromCorner);
+    rkui::centreSpeakers(out.layout);
+    EXPECT(near(out.layout.speakers[0].position.x, -4.0f) && near(out.layout.speakers[2].position.y, 3.0f));
+
+    // The same number of speakers: what the list does not say stays.
+    rk::SpeakerLayout two = rk::presets::stereo();
+    two.speakers[1].eq.bands[2].on = true;
+    two.speakers[1].gainDb = -2.0f;
+    EXPECT(rkui::speakerListFromText("x;y\n-1;1\n1;1\n", two, 3.0f, out, error) && out.layout.speakers[1].eq == two.speakers[1].eq && out.layout.speakers[1].gainDb == -2.0f);
+    EXPECT(rkui::speakerListFromText("x;y\n-1;1\n1;1\n0;1\n", two, 3.0f, out, error) && out.layout.speakers[1].eq == rk::EqSettings());
+
+    // IEM layout: imaginary speakers play nothing, radius 1 everywhere means directions only.
+    const char* iem = R"({"Name":"x","LoudspeakerLayout":{"Name":"y","Loudspeakers":[
+        {"Azimuth":30.0,"Elevation":0.0,"Radius":1.0,"IsImaginary":false,"Channel":2,"Gain":1.0},
+        {"Azimuth":-30.0,"Elevation":0.0,"Radius":1.0,"IsImaginary":false,"Channel":1,"Gain":0.5},
+        {"Azimuth":0.0,"Elevation":-90.0,"Radius":1.0,"IsImaginary":true,"Channel":-1,"Gain":0.0}]}})";
+    EXPECT(rkui::isIemLayout(iem) && rkui::speakerListFromText(iem, none, 4.0f, out, error));
+    EXPECT(out.layout.speakers.size() == 2 && out.layout.speakers[0].outputFor(0) == 1 && near(rk::length(out.layout.speakers[0].position), 4.0f) && near(out.layout.speakers[1].gainDb, -6.0206f));
+
+    // Things that are no list, unclear units, too many lines.
+    for (const char* bad : {"", "\n\n", "Hallo Welt", "a;b;c\n1;2;3", "Name;Pegel\nA;1", "{\"LoudspeakerLayout\":[]}", "\"LoudspeakerLayout\"", "x;y\n1500;2000\n", "x;y\nnan;inf\n"}) {
+        error.clear();
+        EXPECT(!rkui::speakerListFromText(bad, none, 3.0f, out, error) && error.isNotEmpty());
+    }
+    juce::String many = "x;y\n";
+    for (int i = 0; i < 200; ++i) many << (i % 10 - 5) << ";" << i / 10 << "\n";
+    EXPECT(rkui::speakerListFromText(many, none, 3.0f, out, error) && out.tooMany && (int)out.layout.speakers.size() == rk::kMaxSpeakers);
+    juce::Random random(7);
+    const juce::String good = rkui::speakerListToCsv(l, true);
+    for (int k = 0; k < 3000; ++k) {
+        juce::String t = good.substring(0, random.nextInt(good.length()));
+        for (int c = 0; c < 8; ++c) {
+            const int at = random.nextInt(juce::jmax(1, t.length()));
+            t = t.replaceSection(at, random.nextInt(4), juce::String::charToString((juce::juce_wchar)juce::String(";,\t\"\n-e9.(x#\\")[random.nextInt(13)]));
+        }
+        if (rkui::speakerListFromText(t, two, 3.0f, out, error))
+            for (const auto& s : out.layout.speakers) EXPECT(rk::isFinite(s.position) && std::isfinite(s.gainDb) && std::abs(s.position.x) <= 500.0f);
+    }
+
+    // The floor plan travels with the project, damaged values are clamped.
+    rkui::Scene s;
+    s.floorPlan = {"/tmp/Saal.png", 24.5f, 1.0f, -2.0f, 90.0f, 0.4f, true};
+    rkui::Scene back;
+    EXPECT(rkui::sceneFromJson(rkui::sceneToJson(s), back) && back.floorPlan == s.floorPlan);
+    EXPECT(rkui::sceneFromJson(R"({"format":"raumklang","version":1,"floorPlan":{"file":"a","widthM":-5,"x":1e30,"opacity":"x"}})", back));
+    EXPECT(back.floorPlan.widthM == 0.5f && back.floorPlan.x == 500.0f && back.floorPlan.opacity == 0.5f);
+}
+
 void snapshotSourceIds() {
     // Three sources with different levels, stored in a snapshot.
     rkui::Scene s;
@@ -1100,6 +1192,7 @@ int main() {
     snapshots();
     snapshotSourceIds();
     equaliser();
+    speakerLists();
     filePlayer();
     sofaFiles();
     motions();

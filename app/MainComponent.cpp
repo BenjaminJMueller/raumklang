@@ -790,6 +790,14 @@ rkui::PageContext MainComponent::pageContext() {
     c.commit = [this] { commit(); };
     c.calibrate = [this] { juce::MessageManager::callAsync([sp = juce::Component::SafePointer<MainComponent>(this)] { if (sp) sp->startCalibration(); }); };
     c.importSurvey = [this] { juce::MessageManager::callAsync([sp = juce::Component::SafePointer<MainComponent>(this)] { if (sp) sp->startPhoneIntro(); }); };
+    auto later = [this](void (MainComponent::*f)()) {
+        return [this, f] { juce::MessageManager::callAsync([sp = juce::Component::SafePointer<MainComponent>(this), f] { if (sp) (sp.getComponent()->*f)(); }); };
+    };
+    c.importList = later(&MainComponent::chooseSpeakerList);
+    c.exportList = later(&MainComponent::saveSpeakerList);
+    c.chooseFloorPlan = later(&MainComponent::chooseFloorPlan);
+    c.measureFloorPlan = later(&MainComponent::measureFloorPlan);
+    c.floorPlanMissing = scene_.floorPlan.file.isNotEmpty() && !floorPlanOk_;
     c.rebuild = [this] { juce::MessageManager::callAsync([sp = juce::Component::SafePointer<MainComponent>(this)] { if (sp) { sp->rebuildInspector(); sp->refreshSidebar(); } }); };
     c.numOutputs = scene_.headphones ? 0 : juce::jmax(1, host_.numDeviceOutputs());
     return c;
@@ -1098,6 +1106,7 @@ rkui::Scene MainComponent::stageScene() const {
 }
 
 void MainComponent::showStage() {
+    updateFloorPlan();
     // DAW tracks can be dragged too: the position goes back to the track's plugin.
     stage_.setFirstLockedSource((int)scene_.sources.size() + (int)dawTracks_.size(), (int)scene_.sources.size());
     rkui::Scene s = stageScene();
@@ -1493,6 +1502,7 @@ void MainComponent::selectSpeaker(int i) {
 void MainComponent::setStep(int step) {
     if (calibrating_ && juce::jlimit(0, 3, step) != StepSpeakers) endCalibration();
     step_ = juce::jlimit(0, 3, step);
+    stage_.top().cancelMeasure();
     if (step_ != StepOutput && speakerTestRunning_) {
         speakerTestRunning_ = false;
         host_.engine.speakerTest = -1;
@@ -2222,6 +2232,11 @@ void MainComponent::findFilesNextTo(rkui::Scene& s, const juce::File& projectFil
         }
     };
     find(s.sources);
+    auto& plan = s.floorPlan.file;
+    if (plan.isNotEmpty() && !(juce::File::isAbsolutePath(plan) && juce::File(plan).existsAsFile())) {
+        const juce::File near = folder.getChildFile(juce::File::createLegalFileName(fileNameOf(plan)));
+        if (near.existsAsFile()) plan = near.getFullPathName();
+    }
     for (auto& sn : s.snapshots) find(sn.sources);
 }
 
@@ -2299,6 +2314,167 @@ void MainComponent::addAudioFiles(const juce::StringArray& files) {
     if (!unreadable.isEmpty()) text = tr("Nicht lesbar:") + " " + unreadable.joinIntoString(", ");
     if (full) text << (text.isEmpty() ? "" : "\n") << tr("Es sind höchstens 64 Quellen möglich, die übrigen Kanäle fehlen.");
     if (text.isNotEmpty()) juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon, tr("Audiodateien"), text);
+}
+
+// ---------------------------------------------------------------------------
+// Speaker lists and floor plan
+// ---------------------------------------------------------------------------
+
+namespace {
+bool isImageFile(const juce::String& path) { return juce::File(path).hasFileExtension("png;jpg;jpeg"); }
+bool isListFile(const juce::String& path) { return juce::File(path).hasFileExtension("csv;tsv;txt"); }
+} // namespace
+
+void MainComponent::chooseSpeakerList() {
+    chooser_ = std::make_unique<juce::FileChooser>(tr("Liste importieren"), juce::File::getSpecialLocation(juce::File::userDocumentsDirectory), "*.csv;*.tsv;*.txt;*.json");
+    chooser_->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                          [sp = juce::Component::SafePointer<MainComponent>(this)](const juce::FileChooser& fc) {
+                              if (sp != nullptr && fc.getResult() != juce::File()) sp->importSpeakerList(fc.getResult());
+                          });
+}
+
+void MainComponent::importSpeakerList(const juce::File& file) {
+    rkui::SpeakerList list;
+    juce::String error;
+    const bool ok = file.getSize() < 4 * 1024 * 1024 && rkui::speakerListFromText(file.loadFileAsString(), scene_.layout, scene_.radius, list, error);
+    if (!ok) {
+        if (error.isEmpty()) error = u8("Die Datei ist zu gro\xc3\x9f.");
+        juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon, tr("Liste importieren"), tr(error));
+        return;
+    }
+    scene_.layout = list.layout;
+    scene_.presetId = "custom";
+    selSpeaker_ = 0;
+    if (step_ != StepSpeakers) setStep(StepSpeakers);
+    applyScene(true);
+    commit();
+    refreshAll();
+    juce::String note = juce::String(list.layout.speakers.size()) + " " + tr("Lautsprecher übernommen.");
+    if (list.skippedLines > 0) note << "\n" << tr("Zeilen ohne lesbare Position:") << " " << list.skippedLines;
+    if (list.tooMany) note << "\n" << tr("Es sind höchstens 128 Lautsprecher möglich, die übrigen fehlen.");
+    if (list.fromCorner) {
+        auto* w = new juce::AlertWindow(tr("Liste importieren"), note + "\n\n" + tr("Alle Lautsprecher liegen rechts vor dem Nullpunkt, die Liste zählt vermutlich ab einer Raumecke. Soll der Hörplatz in die Mitte der Lautsprecher?"), juce::MessageBoxIconType::NoIcon);
+        w->addButton(tr("In die Mitte"), 1, juce::KeyPress(juce::KeyPress::returnKey));
+        w->addButton(tr("So lassen"), 0, juce::KeyPress(juce::KeyPress::escapeKey));
+        w->enterModalState(true, juce::ModalCallbackFunction::create([sp = juce::Component::SafePointer<MainComponent>(this)](int centre) {
+            if (sp == nullptr || centre != 1) return;
+            rkui::centreSpeakers(sp->scene_.layout);
+            sp->applyScene(true);
+            sp->commit();
+            sp->refreshAll();
+        }), true);
+    } else if (list.skippedLines > 0 || list.tooMany) {
+        juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::InfoIcon, tr("Liste importieren"), note);
+    }
+}
+
+void MainComponent::saveSpeakerList() {
+    const juce::String name = scene_.name.isEmpty() ? tr("Lautsprecher") : juce::File::createLegalFileName(scene_.name + " " + tr("Lautsprecher"));
+    chooser_ = std::make_unique<juce::FileChooser>(tr("Liste sichern"), juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile(name + ".csv"), "*.csv");
+    chooser_->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::warnAboutOverwriting,
+                          [sp = juce::Component::SafePointer<MainComponent>(this)](const juce::FileChooser& fc) {
+                              if (sp == nullptr || fc.getResult() == juce::File()) return;
+                              const juce::File f = fc.getResult().withFileExtension("csv");
+                              // The byte order mark tells Excel that this is UTF-8.
+                              const auto text = juce::String::charToString(0xfeff) + rkui::speakerListToCsv(sp->scene_.layout, rkui::language() == rkui::Language::German);
+                              if (!rkui::writeFileAtomically(f, text))
+                                  juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon, tr("Liste sichern"), tr("Die Datei lässt sich nicht schreiben:") + "\n" + f.getFullPathName());
+                          });
+}
+
+void MainComponent::updateFloorPlan() {
+    const auto& f = scene_.floorPlan;
+    const juce::File file = juce::File::isAbsolutePath(f.file) ? juce::File(f.file) : juce::File();
+    const juce::String key = f.file.isEmpty() ? juce::String() : f.file + (f.invert ? "|1" : "|0");
+    if (key == floorPlanKey_) return;
+    floorPlanKey_ = key;
+    juce::Image image;
+    if (key.isNotEmpty() && isImageFile(f.file) && file.getSize() < 64 * 1024 * 1024) image = juce::ImageFileFormat::loadFrom(file);
+    floorPlanOk_ = image.isValid();
+    if (floorPlanOk_) {
+        // Plans from CAD programs are huge or transparent: at most 4000 pixels, on white paper.
+        const float scale = juce::jmin(1.0f, 4000.0f / (float)juce::jmax(image.getWidth(), image.getHeight()));
+        juce::Image paper(juce::Image::RGB, juce::jmax(1, juce::roundToInt(image.getWidth() * scale)), juce::jmax(1, juce::roundToInt(image.getHeight() * scale)), false);
+        {
+            juce::Graphics g(paper);
+            g.fillAll(juce::Colours::white);
+            g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
+            g.drawImage(image, paper.getBounds().toFloat());
+        }
+        if (f.invert) {
+            juce::Image::BitmapData d(paper, juce::Image::BitmapData::readWrite);
+            for (int y = 0; y < d.height; ++y)
+                for (int x = 0; x < d.width; ++x) {
+                    auto* p = d.getPixelPointer(x, y);
+                    for (int c = 0; c < 3; ++c) p[c] = (juce::uint8)(255 - p[c]);
+                }
+        }
+        image = paper;
+    }
+    stage_.top().setFloorPlan(image);
+}
+
+void MainComponent::chooseFloorPlan() {
+    const juce::String now = scene_.floorPlan.file;
+    chooser_ = std::make_unique<juce::FileChooser>(tr("Bild wählen"), juce::File::isAbsolutePath(now) ? juce::File(now).getParentDirectory() : juce::File::getSpecialLocation(juce::File::userDocumentsDirectory), "*.png;*.jpg;*.jpeg");
+    chooser_->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                          [sp = juce::Component::SafePointer<MainComponent>(this)](const juce::FileChooser& fc) {
+                              if (sp != nullptr && fc.getResult() != juce::File()) sp->setFloorPlan(fc.getResult());
+                          });
+}
+
+void MainComponent::setFloorPlan(const juce::File& file) {
+    const rkui::FloorPlan before = scene_.floorPlan;
+    auto& f = scene_.floorPlan;
+    f.file = file.getFullPathName();
+    if (before.file.isEmpty()) {
+        float r = 2.0f;
+        for (const auto& sp : scene_.layout.speakers) r = std::max(r, rk::length(sp.position));
+        f.widthM = std::ceil(r * 3.0f); // a first guess, until the scale is set
+        f.invert = rkui::palette().stage.getPerceivedBrightness() < 0.5f; // plans are dark on white
+    }
+    floorPlanKey_ = "?"; // the same path may hold a newer drawing
+    updateFloorPlan();
+    if (!floorPlanOk_) {
+        scene_.floorPlan = before;
+        juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon, tr("Grundriss"), tr("Das Bild lässt sich nicht lesen:") + " " + file.getFileName());
+    } else {
+        if (step_ != StepSpeakers) setStep(StepSpeakers);
+        if (stage_.mode() != rkui::RoomView::Mode::Top && stage_.mode() != rkui::RoomView::Mode::Split) stage_.setMode(rkui::RoomView::Mode::Top);
+        applyScene(false);
+        commit();
+    }
+    refreshAll();
+}
+
+void MainComponent::measureFloorPlan() {
+    stage_.setMode(rkui::RoomView::Mode::Top);
+    stage_.top().beginMeasure([this](float metres) {
+        auto* w = new juce::AlertWindow(tr("Maßstab festlegen"), tr("Wie lang ist die Strecke in Wirklichkeit, in Metern?"), juce::MessageBoxIconType::NoIcon);
+        w->addTextEditor("length", rkui::num(metres, 2));
+        w->addButton(tr("Übernehmen"), 1, juce::KeyPress(juce::KeyPress::returnKey));
+        w->addButton(tr("Abbrechen"), 0, juce::KeyPress(juce::KeyPress::escapeKey));
+        w->enterModalState(true, juce::ModalCallbackFunction::create([sp = juce::Component::SafePointer<MainComponent>(this), w, metres](int ok) {
+            if (sp == nullptr) return;
+            const double real = w->getTextEditorContents("length").replaceCharacter(',', '.').retainCharacters("0123456789.").getDoubleValue();
+            if (ok == 1 && real > 0.01 && real < 1000.0 && metres > 0.0f) {
+                auto& f = sp->scene_.floorPlan;
+                // The listener keeps its place in the plan, everything around it grows or shrinks.
+                const float k = juce::jlimit(0.5f, 1000.0f, f.widthM * (float)real / metres) / f.widthM;
+                f.widthM *= k;
+                f.x = juce::jlimit(-500.0f, 500.0f, f.x * k);
+                f.y = juce::jlimit(-500.0f, 500.0f, f.y * k);
+                sp->applyScene(false);
+                sp->commit();
+            }
+            sp->refreshAll();
+        }), true);
+        if (auto* ed = w->getTextEditor("length")) {
+            ed->grabKeyboardFocus();
+            ed->selectAll();
+        }
+    });
+    updateCoach();
 }
 
 void MainComponent::addSpeaker() {
@@ -3326,6 +3502,10 @@ void MainComponent::showIntro(bool keepProject) {
 }
 
 void MainComponent::updateCoach() {
+    if (stage_.top().isMeasuring()) {
+        stage_.setCoach("1", tr("Maßstab festlegen"), tr("Eine bekannte Strecke im Bild nachziehen, etwa eine Wand. Esc bricht ab."));
+        return;
+    }
     // One short instruction for what to do next, like Projection Studio's coach bar.
     const int outs = host_.numDeviceOutputs();
     const rk::LayoutInfo info = rk::analyze(scene_.layout);
@@ -3375,6 +3555,11 @@ void MainComponent::updateCoach() {
 }
 
 bool MainComponent::keyPressed(const juce::KeyPress& k) {
+    if (k == juce::KeyPress::escapeKey && stage_.top().isMeasuring()) {
+        stage_.top().cancelMeasure();
+        updateCoach();
+        return true;
+    }
     // Delete / backspace removes the selected source (undo brings it back). Text fields
     // take these keys themselves, so this only fires with the focus on the window.
     if ((k == juce::KeyPress::deleteKey || k == juce::KeyPress::backspaceKey) && step_ == StepSources && !calibrating_ &&
@@ -3759,7 +3944,7 @@ void MainComponent::chooseSurveyFile() {
 
 bool MainComponent::isInterestedInFileDrag(const juce::StringArray& files) {
     for (const auto& f : files)
-        if (f.endsWithIgnoreCase(".raumklang-messung") || f.endsWithIgnoreCase(".json") || f.endsWithIgnoreCase(".sofa") || (FilePlayer::canRead(f) && !calibrating_)) return true;
+        if (f.endsWithIgnoreCase(".raumklang-messung") || f.endsWithIgnoreCase(".json") || f.endsWithIgnoreCase(".sofa") || ((FilePlayer::canRead(f) || isImageFile(f) || isListFile(f)) && !calibrating_)) return true;
     return false;
 }
 
@@ -3778,7 +3963,18 @@ void MainComponent::filesDropped(const juce::StringArray& files, int, int) {
         }
     for (const auto& f : files)
         if (f.endsWithIgnoreCase(".raumklang-messung") || f.endsWithIgnoreCase(".json")) {
-            loadSurvey(juce::File(f));
+            const juce::File file(f);
+            if (file.getSize() < 4 * 1024 * 1024 && rkui::isIemLayout(file.loadFileAsString())) {
+                if (!calibrating_) importSpeakerList(file);
+            } else {
+                loadSurvey(file);
+            }
+            return;
+        }
+    for (const auto& f : files)
+        if (!calibrating_ && (isListFile(f) || isImageFile(f))) {
+            if (isListFile(f)) importSpeakerList(juce::File(f));
+            else setFloorPlan(juce::File(f));
             return;
         }
     juce::StringArray audio;

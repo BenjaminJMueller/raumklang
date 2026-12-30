@@ -124,6 +124,58 @@ void buildLayoutPage(FormPage& page, PageContext ctx, int sel, std::function<voi
         page.add(std::move(list), h);
     }
 
+    if (ctx.importList) {
+        page.addSection(tr("Lautsprecherliste"), tr("Liest Tabellen als CSV, etwa aus Excel oder einem CAD-Programm, und Layouts der IEM-Plugins (JSON). Eine Zeile je Lautsprecher, Spalten mit Überschrift: Name, x, y, z oder Azimut, Elevation, Abstand. Pegel, Verzögerung, Ausgang und Subwoofer sind möglich.\n\n"
+            "Der Nullpunkt ist der Hörplatz auf Ohrhöhe, x zeigt nach rechts, y nach vorne, z nach oben. Ohne Angabe gelten Meter, sonst zählt die Einheit in der Überschrift, zum Beispiel x (mm).\n\n"
+            "Bleibt die Anzahl gleich, behalten die Lautsprecher alles, was nicht in der Liste steht, etwa den EQ."), "speakerList",
+            [ctx] { return juce::String(ctx.scene->layout.speakers.size()) + " " + tr("Lautsprecher"); });
+        std::vector<ActionList::Action> acts;
+        acts.push_back({tr("Liste importieren"), tr("Aus CSV oder IEM-Layout, ersetzt den Aufbau"), ctx.importList});
+        acts.push_back({tr("Liste sichern"), tr("Als CSV für Excel und andere Programme"), ctx.exportList});
+        auto list = std::make_unique<ActionList>(std::move(acts));
+        const int h = list->idealHeight();
+        page.add(std::move(list), h);
+    }
+    if (ctx.chooseFloorPlan) {
+        page.addSection(tr("Grundriss"), tr("Legt ein Bild (PNG oder JPEG) unter die Ansicht von oben. Für den Maßstab eine bekannte Strecke im Bild nachziehen, etwa eine Wand, und ihre Länge eingeben. Danach das Bild so verschieben, dass der Hörplatz stimmt."), "floorPlan",
+            [ctx] {
+                const auto& f = ctx.scene->floorPlan.file;
+                return f.isEmpty() ? tr("Keiner") : f.fromLastOccurrenceOf("/", false, false).fromLastOccurrenceOf("\\", false, false);
+            });
+        const FloorPlan& fp = s.floorPlan;
+        std::vector<ActionList::Action> acts;
+        acts.push_back({fp.file.isEmpty() ? tr("Bild wählen") : tr("Anderes Bild wählen"),
+                        ctx.floorPlanMissing ? tr("Die Bilddatei fehlt oder ist nicht lesbar") : tr("PNG oder JPEG, auch per Drag-and-drop"), ctx.chooseFloorPlan});
+        if (fp.file.isNotEmpty() && !ctx.floorPlanMissing) acts.push_back({tr("Maßstab festlegen"), tr("Eine bekannte Strecke im Bild nachziehen"), ctx.measureFloorPlan});
+        auto list = std::make_unique<ActionList>(std::move(acts));
+        const int h = list->idealHeight();
+        page.add(std::move(list), h);
+        if (fp.file.isNotEmpty()) {
+            auto slider = [&](const juce::String& label, double lo, double hi, double step, const juce::String& unit, int decimals, double origin, double now, auto apply) {
+                auto* p = page.add(std::make_unique<ParamSlider>(label, lo, hi, step, unit, decimals, origin), 32);
+                p->setValue(now);
+                p->onChange = [ctx, apply](double v) { apply(ctx.scene->floorPlan, (float)v); ctx.changed(false); };
+                p->onCommit = ctx.commit;
+                return p;
+            };
+            auto* w = slider(tr("Breite"), 0.5, 1000, 0.01, "m", 2, 0.5, fp.widthM, [](FloorPlan& f, float v) { f.widthM = v; });
+            w->setSkewForCentre(20.0);
+            w->setValue(fp.widthM);
+            w->setTooltip(tr("So breit ist das ganze Bild in Wirklichkeit."));
+            const double reach = juce::jmax(10.0, std::ceil((double)fp.widthM));
+            slider(tr("Seitlich"), -reach, reach, 0.05, "m", 2, 0, fp.x, [](FloorPlan& f, float v) { f.x = v; });
+            slider(tr("Nach vorne"), -reach, reach, 0.05, "m", 2, 0, fp.y, [](FloorPlan& f, float v) { f.y = v; });
+            slider(tr("Drehung"), -180, 180, 0.5, juce::String(juce::CharPointer_UTF8("\xc2\xb0")), 1, 0, fp.rotationDeg, [](FloorPlan& f, float v) { f.rotationDeg = v; });
+            slider(tr("Deckkraft"), 5, 100, 1, "%", 0, 5, fp.opacity * 100.0, [](FloorPlan& f, float v) { f.opacity = v / 100.0f; });
+            auto* inv = page.add(std::make_unique<juce::ToggleButton>(tr("Farben umkehren")), 28);
+            inv->setToggleState(fp.invert, juce::dontSendNotification);
+            inv->onClick = [ctx, inv] { ctx.scene->floorPlan.invert = inv->getToggleState(); ctx.changed(false); ctx.commit(); };
+            auto* rm = page.add(makeButton(tr("Grundriss entfernen"), false, true), 30);
+            rm->getProperties().set("danger", true);
+            rm->onClick = [ctx] { ctx.scene->floorPlan = {}; ctx.changed(false); ctx.commit(); ctx.rebuild(); };
+        }
+    }
+
     // Selected speaker.
     if (sel >= 0 && sel < (int)s.layout.speakers.size()) {
         page.add(std::make_unique<SectionHeader>(tr("Lautsprecher") + " " + juce::String(sel + 1)), 26);
@@ -278,6 +330,7 @@ void buildLayoutPage(FormPage& page, PageContext ctx, int sel, std::function<voi
         };
     }
 
+    page.add(std::make_unique<SectionHeader>(juce::String()), 1); // ends the section above
     // Rarely needed: the panning method. "Automatisch" picks the right one for the layout.
     page.add(std::make_unique<ExpandRow>(tr("Erweitert"), layoutAdvancedOpen, [ctx] {
         layoutAdvancedOpen = !layoutAdvancedOpen;

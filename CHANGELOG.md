@@ -4,6 +4,9 @@ Jeder neue Stand erscheint als Version 0.1.N, die Einträge sind deshalb nach Da
 
 ## Unveröffentlicht
 
+- Lautsprecherlisten: Raumklang liest Aufbauten aus CSV-Tabellen (Excel, CAD) und aus Layouts der IEM-Plugins und sichert den eigenen Aufbau als CSV.
+- Grundriss: Ein Bild des Raums liegt maßstäblich unter der Ansicht von oben. Den Maßstab legt eine bekannte Strecke im Bild fest.
+- iPhone-Messung als neues Layout: Der Ausgang jedes Lautsprechers bleibt jetzt erhalten.
 - EQ: Jede Quelle, jeder Lautsprecher und alle Lautsprecher gemeinsam haben einen parametrischen EQ mit sechs Bändern (Glocke, Low Shelf, High Shelf, Hochpass, Tiefpass). Die Bänder lassen sich in der Kurve ziehen, auch während der Wiedergabe. Szenen speichern den EQ der Quellen mit und blenden ihn über.
 - Audiodateien als Quelle: WAV, AIFF, FLAC, Ogg und MP3 spielen direkt in der App, ohne DAW. Alle Dateien starten gemeinsam und bleiben aufs Sample zusammen, jede läuft in Schleife oder einmal. Eine Datei auf dem Fenster ablegen legt je Kanal eine Quelle an. Auf Wunsch startet die Wiedergabe beim Öffnen des Projekts, etwa für Installationen.
 - Szenen nach dem Entfernen oder Duplizieren einer Quelle: Eine gespeicherte Szene findet ihre Quellen jetzt über eine feste Kennung statt über die Reihenfolge. Bisher bekamen die folgenden Quellen beim Abruf Position, Pegel und Eingang einer anderen Quelle. Ältere Projekte werden beim Laden übernommen.

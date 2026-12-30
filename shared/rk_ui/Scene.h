@@ -72,6 +72,20 @@ struct Snapshot {
 
 constexpr int kMaxSnapshots = 64;
 
+/// A drawing of the room under the view from above.
+struct FloorPlan {
+    juce::String file;              // image (full path); empty = none
+    float widthM = 10.0f;           // what the whole image is wide in reality
+    float x = 0.0f, y = 0.0f;       // middle of the image, metres from the listener (x right, y front)
+    float rotationDeg = 0.0f;       // counter-clockwise
+    float opacity = 0.5f;
+    bool invert = false;            // light drawing on dark ground
+    bool operator==(const FloorPlan& o) const {
+        return file == o.file && widthM == o.widthM && x == o.x && y == o.y && rotationDeg == o.rotationDeg && opacity == o.opacity && invert == o.invert;
+    }
+    bool operator!=(const FloorPlan& o) const { return !(*this == o); }
+};
+
 struct Scene {
     juce::String name;              // empty = untitled
     rk::SpeakerLayout layout = rk::presets::ring(8, 3.0f, 0.0f, true);
@@ -119,6 +133,7 @@ struct Scene {
     std::vector<SourceInfo> sources;
     bool playOnOpen = false;        // audio files start by themselves when the project opens
     std::vector<Snapshot> snapshots;
+    FloorPlan floorPlan;
 
     /// True when the speakers and panner settings equal those of `o` (what the views' panners
     /// are built from). Cheap; lets views skip rebuilding when only sources moved.
