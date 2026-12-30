@@ -35,7 +35,9 @@ std::vector<HelpTopic> helpTopics() {
              "„Laufzeit und Pegel ausgleichen“ rechnet beides aus dem Layout. Das setzt genaue Positionen voraus.")},
         {tr("Quellen"),
          tr("# Arten\n"
-             "Eine Quelle ist ein Eingang des Audio-Interfaces, ein Testklang oder eine DAW-Spur über das Plugin „Raumklang Quelle“.\n"
+             "Eine Quelle ist ein Eingang des Audio-Interfaces, eine Audiodatei, ein Testklang oder eine DAW-Spur über das Plugin „Raumklang Quelle“.\n"
+             "# Audiodateien\n"
+             "WAV, AIFF, FLAC, Ogg und MP3 auf das Fenster ziehen oder unter „Eingang“ wählen. Beim Ziehen entsteht je Kanal eine Quelle. Alle Dateien laufen gemeinsam, die Leertaste startet und hält an. Mit „Beim Öffnen abspielen“ starten sie mit dem Projekt.\n"
              "# Position und Regler\n"
              "Quellen in der Ansicht ziehen. Ein Klick auf den Wert erlaubt die Eingabe, ein Doppelklick auf den Regler setzt ihn zurück. Mit gedrückter Umschalttaste bewegt sich der Regler zehnmal feiner.\n"
              "# Tastatur\n"
