@@ -65,6 +65,12 @@ public:
         std::vector<char> moved;      // per speaker: draw the "before" marker
         int playingSpeaker = -1;      // speaker that plays the sweep right now
     };
+    /// The image of scene.floorPlan, already loaded and inverted. Only drawn from above.
+    void setFloorPlan(juce::Image image);
+    /// The next drag draws a line instead of moving something; `done` gets its length in metres.
+    void beginMeasure(std::function<void(float)> done);
+    void cancelMeasure();
+    bool isMeasuring() const noexcept { return measure_ != nullptr; }
     void setCalibration(CalibrationOverlay o);
     void clearCalibration();
     bool hasCalibration() const noexcept { return calib_.has_value(); }
@@ -94,6 +100,7 @@ public:
 
 private:
     void updateScale();
+    void paintFloorPlan(juce::Graphics& g);
     void paintLegend(juce::Graphics& g);
     void paintCalibrationBelow(juce::Graphics& g);
     void paintCalibrationAbove(juce::Graphics& g);
@@ -139,6 +146,10 @@ private:
     IconButton fit_{Icon::Fit, "Alles zeigen"};
     Projection proj_ = Projection::Top;
     std::optional<CalibrationOverlay> calib_;
+    juce::Image plan_, planLayer_;  // the layer is the plan as it lies in the view right now
+    juce::String planKey_;
+    std::function<void(float)> measure_;
+    std::optional<juce::Line<float>> measureLine_;
     Segmented views_;
 };
 

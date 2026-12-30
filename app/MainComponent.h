@@ -16,6 +16,7 @@
 #include <rk_ui/ReverbPanel.h>
 #include <rk_ui/RoomView.h>
 #include <rk_ui/Snapshots.h>
+#include <rk_ui/SpeakerList.h>
 #include <rk_ui/Sofa.h>
 #include <rk_ui/Strings.h>
 #include <rk_ui/Visuals.h>
@@ -116,6 +117,16 @@ private:
     void addAudioFiles(const juce::StringArray& files);
     void togglePlayback();
     /// Files that are not at their saved place but next to the project are taken from there.
+    void chooseSpeakerList();
+    void importSpeakerList(const juce::File& file);
+    void saveSpeakerList();
+    void chooseFloorPlan();
+    void setFloorPlan(const juce::File& file);
+    /// Loads the image when the scene names another one (new project, undo, inverted).
+    void updateFloorPlan();
+    void measureFloorPlan();
+    juce::String floorPlanKey_;
+    bool floorPlanOk_ = false;
     static void findFilesNextTo(rkui::Scene& s, const juce::File& projectFile);
     static juce::String fileNameOf(const juce::String& path);
     void addSpeaker();

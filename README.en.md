@@ -13,6 +13,7 @@ Raumklang is an early version (0.1) and was [developed with AI](#developed-with-
 ## What Raumklang does
 
 - Presets from stereo to 7.1.4, ring, dome, cube and donut, or up to 128 freely placed speakers, also without a central listening position
+- Setups from CSV tables and IEM layouts, floor plan to scale beneath the view
 - Up to 64 sources from audio interface inputs, DAW tracks, audio files and test signals
 - Panning with VBAP, DBAP or 3rd-order Ambisonics, chosen to suit the setup
 - Parametric EQ per source, per speaker and for all speakers together

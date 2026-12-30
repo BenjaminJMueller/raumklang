@@ -22,6 +22,9 @@ struct PageContext {
     /// Optional (app only): measure the speakers with a microphone / load a phone measurement.
     std::function<void()> calibrate;
     std::function<void()> importSurvey;
+    /// Optional (app only): speaker lists and the floor plan under the view from above.
+    std::function<void()> importList, exportList, chooseFloorPlan, measureFloorPlan;
+    bool floorPlanMissing = false;
     /// Optional (app only): outputs of the audio interface; > 0 shows the output choice per speaker.
     int numOutputs = 0;
 };

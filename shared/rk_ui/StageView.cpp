@@ -155,6 +155,49 @@ void StageView::paintCalibrationAbove(juce::Graphics& g) {
     }
 }
 
+void StageView::setFloorPlan(juce::Image image) {
+    plan_ = std::move(image);
+    planLayer_ = {};
+    repaint();
+}
+
+void StageView::beginMeasure(std::function<void(float)> done) {
+    measure_ = std::move(done);
+    measureLine_.reset();
+    setMouseCursor(juce::MouseCursor::CrosshairCursor);
+    repaint();
+}
+
+void StageView::cancelMeasure() {
+    if (measure_ == nullptr) return;
+    measure_ = nullptr;
+    measureLine_.reset();
+    setMouseCursor(juce::MouseCursor::NormalCursor);
+    repaint();
+}
+
+void StageView::paintFloorPlan(juce::Graphics& g) {
+    if (!plan_.isValid() || proj_ != Projection::Top || scene_.floorPlan.file.isEmpty() || getWidth() <= 0 || getHeight() <= 0) return;
+    const FloorPlan& f = scene_.floorPlan;
+    // Scaling a large image for every frame of the particles is too slow, so the result is kept.
+    const float px = juce::jlimit(1.0f, 3.0f, g.getInternalContext().getPhysicalPixelScaleFactor());
+    juce::String key;
+    key << getWidth() << " " << getHeight() << " " << px << " " << scale_ << " " << centre_.x << " " << centre_.y << " " << f.widthM << " " << f.x << " " << f.y << " " << f.rotationDeg;
+    if (!planLayer_.isValid() || key != planKey_) {
+        planKey_ = key;
+        planLayer_ = juce::Image(juce::Image::ARGB, juce::roundToInt(getWidth() * px), juce::roundToInt(getHeight() * px), true);
+        juce::Graphics lg(planLayer_);
+        lg.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
+        const float s = f.widthM / (float)plan_.getWidth() * scale_;
+        const auto at = toScreen({f.x, f.y, 0.0f});
+        lg.drawImageTransformed(plan_, juce::AffineTransform::translation(-0.5f * (float)plan_.getWidth(), -0.5f * (float)plan_.getHeight())
+                                           .scaled(s).rotated(-juce::degreesToRadians(f.rotationDeg)).translated(at).scaled(px));
+    }
+    g.setOpacity(f.opacity);
+    g.drawImage(planLayer_, getLocalBounds().toFloat());
+    g.setOpacity(1.0f);
+}
+
 void StageView::paintLegend(juce::Graphics& g) {
     const Palette& p = palette();
     if (calib_) {
@@ -235,6 +278,7 @@ void StageView::paintCoach(juce::Graphics& g) {
 }
 
 void StageView::mouseMove(const juce::MouseEvent& e) {
+    if (measure_ != nullptr) return;
     bool over = false;
     if (target_ == EditTarget::Sources) { const int s = hitSource(e.position); over = s >= 0 && s < firstLocked_; }
     else if (target_ == EditTarget::Speakers) over = hitSpeaker(e.position) >= 0;
@@ -351,6 +395,7 @@ void StageView::paint(juce::Graphics& g) {
     const Palette& p = palette();
     g.fillAll(p.stage);
 
+    paintFloorPlan(g);
     const float step = scale_ < 12.0f ? 5.0f : 1.0f;
     paintGrid(g, step);
 
@@ -584,6 +629,13 @@ void StageView::paint(juce::Graphics& g) {
         g.drawText(caption_.toUpperCase(), juce::Rectangle<float>(14.0f, showLegend_ && !legendBottom_ ? 44.0f : 12.0f, 120.0f, 16.0f),
                    juce::Justification::centredLeft);
     }
+    if (measureLine_) {
+        const Palette& pal = palette();
+        const auto l = *measureLine_;
+        g.setColour(pal.accent);
+        g.drawLine(l, 2.0f);
+        for (const auto pt : {l.getStart(), l.getEnd()}) g.fillEllipse(juce::Rectangle<float>(7.0f, 7.0f).withCentre(pt));
+    }
     paintCoach(g);
 }
 
@@ -609,6 +661,11 @@ int StageView::hitSpeaker(juce::Point<float> pt) const {
 }
 
 void StageView::mouseDown(const juce::MouseEvent& e) {
+    if (measure_ != nullptr) {
+        measureLine_ = juce::Line<float>(e.position, e.position);
+        repaint();
+        return;
+    }
     dragSource_ = dragSpeaker_ = -1;
     const auto pt = e.position;
     if (target_ == EditTarget::Sources) {
@@ -643,6 +700,11 @@ void StageView::mouseDown(const juce::MouseEvent& e) {
 }
 
 void StageView::mouseDrag(const juce::MouseEvent& e) {
+    if (measure_ != nullptr) {
+        if (measureLine_) measureLine_->setEnd(e.position);
+        repaint();
+        return;
+    }
     if (!dragging_) return;
     // A click that slips by a pixel or two only selects.
     if (!dragMoved_ && e.getDistanceFromDragStart() < 3) return;
@@ -671,6 +733,18 @@ void StageView::mouseDrag(const juce::MouseEvent& e) {
 }
 
 void StageView::mouseUp(const juce::MouseEvent&) {
+    if (measure_ != nullptr) {
+        const float metres = measureLine_ ? measureLine_->getLength() / scale_ : 0.0f;
+        if (!measureLine_ || measureLine_->getLength() < 8.0f) { // a click: wait for a real line
+            measureLine_.reset();
+            repaint();
+            return;
+        }
+        const auto done = measure_;
+        cancelMeasure();
+        done(metres);
+        return;
+    }
     const bool was = dragging_ && dragMoved_;
     dragging_ = dragMoved_ = false;
     dragSource_ = dragSpeaker_ = -1;

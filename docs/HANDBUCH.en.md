@@ -19,6 +19,10 @@ Choose a preset (stereo, quad, 5.1, 7.1.4, ring, dome, cube, donut) or drag the 
 
 Distance and azimuth are measured from the listening position. 0° is the front, positive angles are on the left. Each speaker also has a name, output, orientation, level and delay. Rename, duplicate, disable, remove and the subwoofer setting are in the sidebar under ⋯ or in the right-click menu.
 
+Under *Speaker list* Raumklang reads tables as CSV and layouts of the IEM plug-ins (JSON), drag and drop works too. The table has one line per speaker and headings for name, x, y, z or azimuth, elevation, distance. The origin is the listening position at ear height, x points to the right, y to the front, z up. Without a unit the values are metres, otherwise the unit in the heading counts, such as `x (mm)`. *Save list* writes the setup as CSV, and the file also works as a template.
+
+Under *Floor plan* an image (PNG or JPEG) lies beneath the view from above. For the scale choose *Set scale*, trace a known length in the image and enter how long it is. *Sideways*, *To the front* and *Rotation* put the image in place. If the image file is in the folder of the project, Raumklang finds it on another computer too.
+
 M and S mute or solo single speakers. The panning does not change.
 
 Raumklang checks the setup and chooses the panning method. If the speakers stand at different distances, *Align delay and level* compensates for this using the distances in the layout.

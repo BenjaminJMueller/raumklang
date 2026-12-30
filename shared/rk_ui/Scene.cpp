@@ -394,6 +394,17 @@ juce::var sceneToVar(const Scene& s) {
     juce::Array<juce::var> snaps;
     for (const auto& sn : s.snapshots) snaps.add(snapshotToVar(sn));
     o->setProperty("snapshots", snaps);
+    if (s.floorPlan.file.isNotEmpty()) {
+        auto* fp = new juce::DynamicObject();
+        fp->setProperty("file", s.floorPlan.file);
+        fp->setProperty("widthM", s.floorPlan.widthM);
+        fp->setProperty("x", s.floorPlan.x);
+        fp->setProperty("y", s.floorPlan.y);
+        fp->setProperty("rotation", s.floorPlan.rotationDeg);
+        fp->setProperty("opacity", s.floorPlan.opacity);
+        fp->setProperty("invert", s.floorPlan.invert);
+        o->setProperty("floorPlan", juce::var(fp));
+    }
     return juce::var(o);
 }
 
@@ -453,6 +464,14 @@ Scene sceneFromVar(const juce::var& v) {
             if (e.isObject()) s.snapshots.push_back(snapshotFromVar(e, static_cast<int>(s.snapshots.size())));
         }
     }
+    const juce::var fp = v.getProperty("floorPlan", juce::var());
+    s.floorPlan.file = getS(fp, "file", {}, 2048);
+    s.floorPlan.widthM = getF(fp, "widthM", 10.0f, 0.5f, 1000.0f);
+    s.floorPlan.x = getF(fp, "x", 0.0f, -500.0f, 500.0f);
+    s.floorPlan.y = getF(fp, "y", 0.0f, -500.0f, 500.0f);
+    s.floorPlan.rotationDeg = getF(fp, "rotation", 0.0f, -180.0f, 180.0f);
+    s.floorPlan.opacity = getF(fp, "opacity", 0.5f, 0.05f, 1.0f);
+    s.floorPlan.invert = getB(fp, "invert", false);
     // Projects from before the ids: the snapshots listed their sources in the order of the project.
     const bool legacy = std::none_of(s.sources.begin(), s.sources.end(), [](const SourceInfo& x) { return x.id > 0; });
     assignSourceIds(s);

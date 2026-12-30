@@ -19,6 +19,10 @@ Eine Vorlage wählen (Stereo, Quadrofonie, 5.1, 7.1.4, Ring, Kuppel, Würfel, Do
 
 Abstand und Azimut gelten vom Hörplatz aus. 0° ist vorne, positive Winkel liegen links. Für jeden Lautsprecher lassen sich außerdem Name, Ausgang, Ausrichtung, Pegel und Verzögerung einstellen. Umbenennen, Duplizieren, Abschalten, Entfernen und die Markierung als Subwoofer stehen in der Seitenleiste unter ⋯ oder im Rechtsklick-Menü.
 
+Unter *Lautsprecherliste* liest Raumklang Tabellen als CSV und Layouts der IEM-Plugins (JSON), auch per Drag-and-drop. Die Tabelle hat eine Zeile je Lautsprecher und Überschriften für Name, x, y, z oder Azimut, Elevation, Abstand. Der Nullpunkt ist der Hörplatz auf Ohrhöhe, x zeigt nach rechts, y nach vorne, z nach oben. Ohne Angabe gelten Meter, sonst zählt die Einheit in der Überschrift, etwa `x (mm)`. *Liste sichern* schreibt den Aufbau als CSV, die Datei eignet sich auch als Vorlage.
+
+Unter *Grundriss* liegt ein Bild (PNG oder JPEG) unter der Ansicht von oben. Für den Maßstab wählt man *Maßstab festlegen*, zieht eine bekannte Strecke im Bild nach und gibt ihre Länge ein. *Seitlich*, *Nach vorne* und *Drehung* bringen das Bild an seinen Platz. Liegt die Bilddatei im Ordner des Projekts, findet Raumklang sie auch auf einem anderen Rechner.
+
 M und S schalten einzelne Lautsprecher stumm oder solo. Das Panning ändert sich dabei nicht.
 
 Raumklang prüft den Aufbau und wählt das Panning-Verfahren. Stehen die Lautsprecher unterschiedlich weit weg, gleicht *Laufzeit und Pegel ausgleichen* das anhand der Abstände im Layout aus.

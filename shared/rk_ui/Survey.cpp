@@ -112,6 +112,8 @@ SurveyApplied applySurvey(const rk::SpeakerLayout& current, const Survey& survey
                 sp.group = old.group;
                 sp.isSubwoofer = old.isSubwoofer;
                 sp.enabled = old.enabled;
+                sp.output = old.output;
+                sp.eq = old.eq;
             }
             sp.name = m.name.isNotEmpty() ? m.name.toStdString() : std::to_string(i + 1);
             place(sp, m);
