@@ -10,6 +10,8 @@
 - Lesbarkeit: Nebentexte erreichen auf allen Flächen in beiden Themes einen Kontrast von mindestens 4,5:1 (WCAG AA), im hellen Theme waren es teils 2,6:1. Das aktive M ist dunkel auf Orange statt weiß.
 - Helles Theme: Die Reglerknöpfe haben eine Kante und verschwinden nicht mehr auf der weißen Karte, die Nummern der Lautsprecher sind dunkel, und der Text im Eingabefeld eines Werts ist beim Öffnen lesbar.
 - Listen: Die Zeilen der Lautsprecher und Quellen beginnen mit der Position und sind nicht mehr abgeschnitten. Der Ausgang steht nur noch dort, wo er von der Nummer des Lautsprechers abweicht.
+- Inspector: Abstrahlverhalten und Bewegung einer Quelle sowie HRTF, Routing, Subwoofer, Kompressor, Limiter und Aufnahme lassen sich ein- und ausklappen. Eingeklappt steht die aktuelle Einstellung in der Kopfzeile. Raumklang merkt sich, welche Abschnitte offen sind.
+- Weniger doppelte Bedienelemente: Stumm und Solo einer Quelle stehen nur noch in der Liste, der Master-Pegel nur noch unten links. Dort lässt er sich jetzt auch als Zahl eingeben.
 - Raumklang Quelle zeigt einen abgeschalteten Sub-Send oder Hall-Send als −∞ dB statt −80,0 dB.
 - Die App öffnet mit der Ansicht „Oben“ statt der geteilten Ansicht, wie die Plugins.
 - Bewegungsvorlagen im Plugin: „Raumklang Quelle“ hat einen Abschnitt Bewegung mit den Vorlagen Kreis, Wirbel, Acht, Pendel, Auf und ab und Zufall. Die Quelle bewegt sich damit selbst um ihre eingestellte Position, synchron zum Songtempo. Einstellbar sind die Dauer einer Runde (1/4 bis 32 Takte), die Weite und die Richtung. Automation ist dafür nicht nötig, und ein Bounce läuft genau wie die Wiedergabe, weil die Position allein von der Songposition abhängt. Alle vier Einstellungen lassen sich automatisieren.
