@@ -566,6 +566,9 @@ MainComponent::MainComponent()
                                (juce::Component*)&saveBtn_, (juce::Component*)&helpBtn_, (juce::Component*)addBtn_.get()})
         addAndMakeVisible(*b);
 
+    rkui::restoreSectionStates(settings_->getValue("sections"));
+    rkui::onSectionStatesChanged([this] { settings_->setValue("sections", rkui::sectionStates()); });
+
     sidebar_.onSelect = [this](int row) {
         if (step_ == StepSpeakers || step_ == StepOutput) selectSpeaker(row);
         else if (step_ == StepRoom) selectRoomPreset(row);
@@ -756,6 +759,7 @@ MainComponent::MainComponent()
 
 MainComponent::~MainComponent() {
     alive_->store(false);
+    rkui::onSectionStatesChanged({});
     stopTimer();
    #if JUCE_MAC
     juce::MenuBarModel::setMacMainMenu(nullptr);
@@ -1619,13 +1623,22 @@ void MainComponent::buildSourcesPage() {
     addParam(tr("Distanzeffekt"), 0, 200, 1, "%", 0, 0, s.distanceAmount * 100.0, [](rkui::SourceInfo& x, double v) { x.distanceAmount = (float)v / 100.0f; })
         ->setTooltip(tr("Wie stark Abstand hörbar wird: leiser, dumpfer und später. 0 % schaltet das aus."));
 
-    inspector_.add(std::make_unique<rkui::SectionHeader>(tr("Abstrahlverhalten"), tr("Ein Sänger klingt von vorne hell und direkt, von hinten leiser und dumpfer. Der Hall-Send bleibt dabei gleich.")), 26);
+    inspector_.addSection(tr("Abstrahlverhalten"), tr("Ein Sänger klingt von vorne hell und direkt, von hinten leiser und dumpfer. Der Hall-Send bleibt dabei gleich."), "directivity", [this, i] {
+        if (i >= (int)scene_.sources.size()) return juce::String();
+        const auto& x = scene_.sources[(size_t)i];
+        return x.directivity < 0.005f ? tr("Rundum") : tr("Richtwirkung") + " " + rkui::num(x.directivity * 100.0, 0) + " %";
+    });
     auto* bundle = addParam(tr("Richtwirkung"), 0, 100, 1, "%", 0, 0, s.directivity * 100.0, [](rkui::SourceInfo& x, double v) { x.directivity = (float)v / 100.0f; });
     bundle->setTooltip(tr("0 % strahlt in alle Richtungen gleich ab. Bei 100 % ist der Direktschall nach hinten 12 dB leiser und dumpfer."));
     auto* yaw = addParam(tr("Ausrichtung"), -180, 180, 1, degree(), 0, 0, s.yawDeg, [](rkui::SourceInfo& x, double v) { x.yawDeg = (float)v; });
     yaw->setTooltip(tr("0° schaut zum Hörplatz, 180° abgewandt. Wirkt nur mit Richtwirkung."));
 
-    inspector_.add(std::make_unique<rkui::SectionHeader>(tr("Bewegung")), 26);
+    inspector_.addSection(tr("Bewegung"), {}, "motion", [this, i] {
+        if (i >= (int)scene_.sources.size()) return juce::String();
+        const auto& x = scene_.sources[(size_t)i];
+        static const char* names[] = {"Aus", "Kreisbahn", "Acht", "Pendel", "Spirale", "Auf und ab", "Zufällig"};
+        return tr(names[juce::jlimit(0, rkui::kNumMotions - 1, (int)x.motion)]) + (x.doppler ? ", Doppler" : "");
+    });
     auto* motion = inspector_.add(std::make_unique<rkui::ChoiceRow>(tr("Muster"),
         juce::StringArray{tr("Aus"), tr("Kreisbahn"), tr("Acht"), tr("Pendel"), tr("Spirale"), tr("Auf und ab"), tr("Zufällig")}), 36);
     motion->box().setSelectedItemIndex((int)s.motion, juce::dontSendNotification);
@@ -1648,26 +1661,8 @@ void MainComponent::buildSourcesPage() {
         commit();
     };
 
-    inspector_.add(std::make_unique<rkui::SectionHeader>(tr("Wiedergabe")), 26);
-    auto* mute = inspector_.add(std::make_unique<juce::ToggleButton>(tr("Stumm")), 28);
-    mute->setToggleState(s.mute, juce::dontSendNotification);
-    mute->onClick = [this, i, mute] {
-        if (i >= (int)scene_.sources.size()) return;
-        scene_.sources[(size_t)i].mute = mute->getToggleState();
-        applyScene(false);
-        commit();
-        refreshSidebar();
-        showStage();
-    };
-    auto* solo = inspector_.add(std::make_unique<juce::ToggleButton>(tr("Solo")), 28);
-    solo->setToggleState(s.solo, juce::dontSendNotification);
-    solo->onClick = [this, i, solo] {
-        if (i >= (int)scene_.sources.size()) return;
-        scene_.sources[(size_t)i].solo = solo->getToggleState();
-        applyScene(false);
-        commit();
-        refreshSidebar();
-    };
+    // Mute and solo sit in the list on the left, where all sources can be compared.
+    inspector_.add(std::make_unique<rkui::SectionHeader>(juce::String()), 1); // ends the section above
     auto* rm = inspector_.add(rkui::makeButton(tr("Entfernen"), false, true), 30);
     rm->getProperties().set("danger", true);
     rm->onClick = [this, i] { removeSource(i); };
@@ -1840,11 +1835,6 @@ void MainComponent::buildOutputPage() {
         inspector_.add(std::move(card), cardH);
     }
 
-    inspector_.add(std::make_unique<rkui::SectionHeader>(tr("Ausgabe")), 26);
-    auto* master = inspector_.add(std::make_unique<rkui::ParamSlider>(tr("Master-Pegel"), -60, 12, 0.1, "dB", 1, 0), 32);
-    master->setValue(scene_.masterGainDb);
-    master->onChange = [this](double v) { scene_.masterGainDb = (float)v; applyScene(false); };
-    master->onCommit = [this] { commit(); };
     inspector_.add(std::make_unique<rkui::SectionHeader>(tr("Hören über"),
                                                          tr("Lautsprecher: ein Ausgang des Audio-Interfaces pro Lautsprecher.\n\n"
         "Kopfhörer, Anlage: die eingerichteten Lautsprecher binaural im Kopfhörer, jeder aus seiner Richtung.\n\n"
@@ -1862,14 +1852,26 @@ void MainComponent::buildOutputPage() {
         commit();
         juce::MessageManager::callAsync([sp = juce::Component::SafePointer<MainComponent>(this)] { if (sp) { sp->rebuildInspector(); sp->refreshAll(); } });
     };
+    auto* test = inspector_.add(rkui::makeButton(speakerTestRunning_ ? tr("Test beenden") : tr("Lautsprecher einzeln anspielen"), speakerTestRunning_), 32);
+    test->onClick = [this] {
+        speakerTestRunning_ = !speakerTestRunning_;
+        speakerTestIndex_ = juce::jmax(0, selSpeaker_);
+        speakerTestNext_ = 0.0;
+        if (!speakerTestRunning_) host_.engine.speakerTest = -1;
+        rebuildInspector();
+        updateCoach();
+    };
     if (scene_.headphones) {
-        inspector_.add(std::make_unique<rkui::SectionHeader>(tr("HRTF"),
-                                                             tr("Wie der Schall aus jeder Richtung an die Ohren gelangt.\n\n"
+        inspector_.addSection(tr("HRTF"), tr("Wie der Schall aus jeder Richtung an die Ohren gelangt.\n\n"
         "Kopfmodell: Strukturmodell nach Brown und Duda, ohne Messdaten.\n\n"
         "Kunstkopf KU 100: Neumann KU 100, gemessen an der TH Köln (Bernschütz 2013), 2702 Richtungen.\n\n"
         "Kunstkopf KEMAR: gemessen am MIT Media Lab (Gardner und Martin 1994), 710 Richtungen.\n\n"
         "Eigene SOFA-Datei: HRTFs nach AES69, etwa die des eigenen Kopfes.\n\n"
-        "Gemessene HRTFs verzögern den Kopfhörer um 64 Samples.")), 26);
+        "Gemessene HRTFs verzögern den Kopfhörer um 64 Samples."), "hrtf", [this] {
+            if (!scene_.hrtfMeasured || scene_.hrtfFile.isEmpty()) return tr("Kopfmodell");
+            const bool failed = hrirsLoading_ != scene_.hrtfFile && hrirsPath_ == scene_.hrtfFile && hrirs_ == nullptr;
+            return failed ? tr("SOFA-Datei nicht nutzbar") : hrtfDisplayName();
+        });
         const int builtInIndex = scene_.hrtfMeasured ? builtInHrtfIndex(scene_.hrtfFile) : -1;
         const bool builtIn = builtInIndex >= 0;
         const bool ownFile = scene_.hrtfMeasured && !builtIn && scene_.hrtfFile.isNotEmpty();
@@ -1935,8 +1937,12 @@ void MainComponent::buildOutputPage() {
         }
     }
     if (!scene_.headphones && !scene_.layout.speakers.empty()) {
-        inspector_.add(std::make_unique<rkui::SectionHeader>(tr("Routing"), tr("Legt fest, welcher Lautsprecher auf welchem Ausgang des Audio-Interfaces spielt. Standard: Lautsprecher 1 auf Ausgang 1 und so weiter.\n\n"
-        "Mehrere Lautsprecher auf einem Ausgang werden summiert. Kein Ausgang: Der Lautsprecher geht nur an das Return-Plugin.")), 26);
+        inspector_.addSection(tr("Routing"), tr("Legt fest, welcher Lautsprecher auf welchem Ausgang des Audio-Interfaces spielt. Standard: Lautsprecher 1 auf Ausgang 1 und so weiter.\n\n"
+        "Mehrere Lautsprecher auf einem Ausgang werden summiert. Kein Ausgang: Der Lautsprecher geht nur an das Return-Plugin."), "routing", [this] {
+            bool custom = false;
+            for (int m = 0; m < (int)scene_.layout.speakers.size(); ++m) custom = custom || scene_.layout.speakers[(size_t)m].outputFor(m) != m;
+            return custom ? tr("Angepasst") : juce::String("1:1");
+        });
         const int numSpk = (int)scene_.layout.speakers.size();
         const int choices = juce::jlimit(1, rk::kMaxSpeakers, juce::jmax(outs, numSpk));
         juce::StringArray items;
@@ -1985,10 +1991,13 @@ void MainComponent::buildOutputPage() {
     if (!scene_.headphones) {
         int numSubs = 0;
         for (const auto& sp : scene_.layout.speakers) numSubs += sp.enabled && sp.isSubwoofer ? 1 : 0;
-        inspector_.add(std::make_unique<rkui::SectionHeader>(tr("Subwoofer"), tr("Jede Quelle speist den Subwoofer über ihren Sub-Send, unabhängig von Position und Abstand. Der Subwoofer erhält einen Tiefpass bei der Trennfrequenz (Linkwitz-Riley 4. Ordnung, 24 dB pro Oktave).\n\n"
-        "Bassmanagement gibt den Hauptlautsprechern zusätzlich den passenden Hochpass. Einer Quelle ohne Sub-Send fehlt dann der Bass.")), 26);
+        inspector_.addSection(tr("Subwoofer"), tr("Jede Quelle speist den Subwoofer über ihren Sub-Send, unabhängig von Position und Abstand. Der Subwoofer erhält einen Tiefpass bei der Trennfrequenz (Linkwitz-Riley 4. Ordnung, 24 dB pro Oktave).\n\n"
+        "Bassmanagement gibt den Hauptlautsprechern zusätzlich den passenden Hochpass. Einer Quelle ohne Sub-Send fehlt dann der Bass."), "sub", [this, numSubs] {
+            if (numSubs == 0) return tr("Keiner im Aufbau");
+            return rkui::num(scene_.crossoverHz, 0) + " Hz, " + rkui::num(scene_.subLevelDb, 1) + " dB";
+        });
         if (numSubs == 0) {
-            inspector_.addDetails(tr("Kein Subwoofer im Aufbau. Markiere im Schritt Lautsprecher einen Lautsprecher als Subwoofer, dann lassen sich hier Trennfrequenz und Sub-Pegel einstellen."));
+            addNote(tr("Kein Subwoofer im Aufbau. Markiere im Schritt Lautsprecher einen Lautsprecher als Subwoofer, dann lassen sich hier Trennfrequenz und Sub-Pegel einstellen."));
         } else {
             auto* bm = inspector_.add(std::make_unique<juce::ToggleButton>(tr("Bassmanagement")), 28);
             bm->setToggleState(scene_.bassManagement, juce::dontSendNotification);
@@ -2013,8 +2022,8 @@ void MainComponent::buildOutputPage() {
         }
     }
 
-    inspector_.add(std::make_unique<rkui::SectionHeader>(tr("Kompressor"), tr("Ein Kompressor für alle Lautsprecher gemeinsam. Er misst den höchsten Pegel aller Ausgänge und senkt alle um denselben Betrag ab. Die räumliche Abbildung bleibt dadurch erhalten.\n\n"
-        "Knee rundet den Einsatz am Threshold, Make-up hebt den Pegel nach der Kompression an. Der Limiter folgt danach.")), 26);
+    inspector_.addSection(tr("Kompressor"), tr("Ein Kompressor für alle Lautsprecher gemeinsam. Er misst den höchsten Pegel aller Ausgänge und senkt alle um denselben Betrag ab. Die räumliche Abbildung bleibt dadurch erhalten.\n\n"
+        "Knee rundet den Einsatz am Threshold, Make-up hebt den Pegel nach der Kompression an. Der Limiter folgt danach."), "comp", [this] { return scene_.compressor ? rkui::num(scene_.compThresholdDb, 1) + " dBFS, " + rkui::num(scene_.compRatio, 1) + ":1" : tr("Aus"); });
     auto* comp = inspector_.add(std::make_unique<juce::ToggleButton>(tr("Kompressor")), 28);
     comp->setToggleState(scene_.compressor, juce::dontSendNotification);
     comp->onClick = [this, comp] {
@@ -2042,8 +2051,8 @@ void MainComponent::buildOutputPage() {
         compMeter_ = inspector_.add(std::make_unique<rkui::ReductionMeter>(tr("Gain Reduction")), 32);
     }
 
-    inspector_.add(std::make_unique<rkui::SectionHeader>(tr("Limiter"), tr("Der Limiter ist die letzte Stufe vor jedem Ausgang. Kein Sample überschreitet das Ceiling, darunter bleibt das Signal unverändert.\n\n"
-        "Release: Zeit, in der die Verstärkung nach einer Spitze zurückkehrt. Kurze Werte können verzerren oder pumpen, lange halten den Pegel länger abgesenkt.")), 26);
+    inspector_.addSection(tr("Limiter"), tr("Der Limiter ist die letzte Stufe vor jedem Ausgang. Kein Sample überschreitet das Ceiling, darunter bleibt das Signal unverändert.\n\n"
+        "Release: Zeit, in der die Verstärkung nach einer Spitze zurückkehrt. Kurze Werte können verzerren oder pumpen, lange halten den Pegel länger abgesenkt."), "limiter", [this] { return scene_.limiter ? rkui::num(scene_.limiterCeilingDb, 1) + " dBFS" : tr("Aus"); });
     auto* lim = inspector_.add(std::make_unique<juce::ToggleButton>(tr("Limiter")), 28);
     lim->setToggleState(scene_.limiter, juce::dontSendNotification);
     lim->setTooltip(tr("Nur für Messungen ausschalten."));
@@ -2066,17 +2075,8 @@ void MainComponent::buildOutputPage() {
         rel->onCommit = [this] { commit(); };
         limiterMeter_ = inspector_.add(std::make_unique<rkui::ReductionMeter>(tr("Gain Reduction")), 32);
     }
-    auto* test = inspector_.add(rkui::makeButton(speakerTestRunning_ ? tr("Test beenden") : tr("Lautsprecher einzeln anspielen"), speakerTestRunning_), 32);
-    test->onClick = [this] {
-        speakerTestRunning_ = !speakerTestRunning_;
-        speakerTestIndex_ = juce::jmax(0, selSpeaker_);
-        speakerTestNext_ = 0.0;
-        if (!speakerTestRunning_) host_.engine.speakerTest = -1;
-        rebuildInspector();
-        updateCoach();
-    };
-    inspector_.add(std::make_unique<rkui::SectionHeader>(tr("Aufnahme"), tr("Der rote Knopf oben nimmt die Lautsprechersignale auf, nach Kompressor und Limiter, als WAV mit 32 Bit Gleitkomma. Mit Kopfhörer-Ausgabe entsteht eine Stereodatei mit dem binauralen Signal.\n\n"
-        "Aufgenommen werden alle Lautsprecher des Layouts, auch solche ohne Ausgang am Audiogerät.")), 26);
+    inspector_.addSection(tr("Aufnahme"), tr("Der rote Knopf oben nimmt die Lautsprechersignale auf, nach Kompressor und Limiter, als WAV mit 32 Bit Gleitkomma. Mit Kopfhörer-Ausgabe entsteht eine Stereodatei mit dem binauralen Signal.\n\n"
+        "Aufgenommen werden alle Lautsprecher des Layouts, auch solche ohne Ausgang am Audiogerät."), "record", [this] { return settings_->getBoolValue("recordSplit", false) ? tr("Eine Datei je Lautsprecher") : tr("Eine Mehrkanal-Datei"); });
     {
         auto* files = inspector_.add(std::make_unique<rkui::ChoiceRow>(tr("Dateien"), juce::StringArray{tr("Eine Mehrkanal-Datei"), tr("Eine Datei je Lautsprecher")}), 26);
         files->box().setSelectedItemIndex(settings_->getBoolValue("recordSplit", false) ? 1 : 0, juce::dontSendNotification);

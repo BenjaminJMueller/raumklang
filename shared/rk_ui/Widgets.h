@@ -17,6 +17,12 @@ public:
     /// Adds a further paragraph to the explanation (and shows the (i) if there was none).
     void appendInfo(const juce::String& more);
     const juce::String& info() const noexcept { return info_; }
+    /// Turns the header into a switch for the rows below it. Closed, it is one row on a card
+    /// with `summary` on the right, so the setting can be read without opening it.
+    void makeCollapsible(juce::String key, bool openAtFirst, std::function<juce::String()> summary);
+    bool isOpen() const noexcept { return open_; }
+    std::function<void()> onToggle;
+    static constexpr int kClosedHeight = 38;
     void paint(juce::Graphics& g) override;
     void mouseUp(const juce::MouseEvent& e) override;
     void mouseEnter(const juce::MouseEvent&) override { repaint(); }
@@ -27,7 +33,10 @@ public:
     void focusLost(FocusChangeType) override { repaint(); }
 private:
     juce::Rectangle<float> iconArea() const;
-    juce::String text_, info_;
+    void toggle();
+    juce::String text_, info_, key_;
+    std::function<juce::String()> summary_;
+    bool collapsible_ = false, open_ = true;
 };
 
 /// Makes a widget reachable with Tab. A click leaves the focus where it is, so the arrow
@@ -35,6 +44,12 @@ private:
 void enableTabFocus(juce::Component& c);
 /// The accent ring around the part of a widget that has the keyboard focus.
 void drawFocusRing(juce::Graphics& g, juce::Rectangle<float> r, float radius);
+
+/// Which collapsible sections are open, as text to store in the settings.
+juce::String sectionStates();
+void restoreSectionStates(const juce::String& text);
+/// Called when the user opens or closes a section.
+void onSectionStatesChanged(std::function<void()> callback);
 
 /// Opens a small bubble with an explanation next to `target` (screen area it points at).
 void showInfoBubble(const juce::String& text, juce::Rectangle<int> targetScreenArea);
@@ -292,7 +307,7 @@ private:
 /// The output, pinned at the bottom of the sidebar: overall level as a fader with the
 /// summed output meter under it. The fader moves by the dragged distance and never jumps to
 /// the mouse, so a click cannot make the speakers loud. Shift drags finely, double click
-/// resets to 0 dB.
+/// resets to 0 dB. A click on the value opens it for typing.
 class OutputStrip : public juce::Component, public juce::SettableTooltipClient {
 public:
     OutputStrip();
@@ -309,8 +324,11 @@ public:
     void mouseDrag(const juce::MouseEvent& e) override;
     void mouseUp(const juce::MouseEvent& e) override;
     void mouseDoubleClick(const juce::MouseEvent& e) override;
+    void resized() override { value_.setBounds(getWidth() - 86, 8, 74, 18); }
 
 private:
+    juce::Label value_;
+    void updateValue();
     juce::Rectangle<float> track() const;
     float unitForDb(float db) const;
     float lastX_ = 0.0f, dragDb_ = 0.0f, startDb_ = 0.0f; // while dragging: last mouse position, unrounded and first level
@@ -333,6 +351,10 @@ public:
         addRow(std::move(c), height);
         return raw;
     }
+    /// A section whose rows (up to the next header) can be folded away. `key` names it in the
+    /// settings, `summary` says what is set while it is closed.
+    void addSection(const juce::String& title, const juce::String& info, const juce::String& key, std::function<juce::String()> summary,
+                    bool openAtFirst = false);
     void addSpace(int height);
     /// Adds further explanation to the page: it goes into the (i) bubble of the first section.
     void addDetails(const juce::String& text);

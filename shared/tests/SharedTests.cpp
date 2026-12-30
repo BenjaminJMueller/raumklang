@@ -793,6 +793,21 @@ void controls() {
         EXPECT(std::abs(last.x) < 0.01f && last.y > 1.1f);
     }
     {
+        // A folded section hides its rows and nothing else, and remembers that it is open.
+        rkui::FormPage page;
+        page.setSize(320, 600);
+        page.addSection("Limiter", "Info", "test-section", [] { return juce::String("Aus"); });
+        auto* inside = page.add(std::make_unique<rkui::ParamSlider>("Ceiling", -20, 0, 0.1, "dBFS", 1, 0), 32);
+        page.add(std::make_unique<rkui::SectionHeader>("Danach"), 26);
+        auto* after = page.add(std::make_unique<rkui::ParamSlider>("Pegel", -20, 0, 0.1, "dB", 1, 0), 32);
+        EXPECT(!inside->isVisible() && after->isVisible());
+        const int closedY = after->getY();
+        auto* header = dynamic_cast<rkui::SectionHeader*>(inside->getParentComponent()->getChildComponent(0));
+        EXPECT(header != nullptr && header->keyPressed(juce::KeyPress(juce::KeyPress::returnKey)));
+        EXPECT(inside->isVisible() && inside->getHeight() > 0 && after->getY() > closedY);
+        EXPECT(rkui::sectionStates().contains("test-section=1"));
+    }
+    {
         // Keyboard: arrow keys change a segmented control and stop at its ends.
         rkui::Segmented seg({"A", "B"}, false);
         int chosen = -1;
