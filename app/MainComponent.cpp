@@ -2575,7 +2575,12 @@ void MainComponent::runScreenshotTour(const juce::File& folder) {
             });
     // RAUMKLANG_SCREENSHOTS_PROJECT=<file>: shows this project instead of the demo.
     const juce::String project = juce::SystemStats::getEnvironmentVariable("RAUMKLANG_SCREENSHOTS_PROJECT", {});
-    tour.push_back([this, project] {
+    // RAUMKLANG_SCREENSHOTS_SIZE=<width>x<height>: checks other window sizes.
+    const juce::String size = juce::SystemStats::getEnvironmentVariable("RAUMKLANG_SCREENSHOTS_SIZE", {});
+    tour.push_back([this, project, size] {
+        if (size.isNotEmpty())
+            setSize(juce::jlimit(400, 8000, size.getIntValue()),
+                    juce::jlimit(300, 8000, size.fromFirstOccurrenceOf("x", false, true).getIntValue()));
         if (project.isNotEmpty()) openProjectFile(juce::File::getCurrentWorkingDirectory().getChildFile(project));
         else startDemo();
     });
@@ -3242,7 +3247,7 @@ void MainComponent::resized() {
 
     if (transport_.isVisible()) {
         right.removeFromRight(6);
-        transport_.setBounds(right.removeFromRight(TransportButtons::kWidth));
+        transport_.setBounds(right.removeFromRight(getWidth() < 1100 ? TransportButtons::kButtonsWidth : TransportButtons::kWidth)); // narrow: no time
     }
 
     auto side = r.removeFromLeft(kSidebar);

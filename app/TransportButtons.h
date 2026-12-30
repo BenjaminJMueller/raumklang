@@ -14,7 +14,7 @@ public:
         stop_.onClick = [this] { if (onStop) onStop(); };
     }
 
-    static constexpr int kWidth = 116;
+    static constexpr int kWidth = 116, kButtonsWidth = 60;
     std::function<void()> onPlayPause, onStop;
 
     void set(bool playing, double seconds) {
