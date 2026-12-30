@@ -208,6 +208,8 @@ private:
     void snapshotMenu(int i);
     std::vector<rkui::DawTrackState> currentDawStates() const;
     void stepSnapshotFade(double now);
+    /// Ends a running fade where it is, before the list of sources changes.
+    void stopSnapshotFade();
     int activeSnapshot_ = -1;
     bool fading_ = false;
     double fadeStart_ = 0.0, fadeMs_ = 0.0;

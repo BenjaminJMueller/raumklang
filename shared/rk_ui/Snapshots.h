@@ -17,7 +17,7 @@ rk::Vec3 blendPosition(rk::Vec3 from, rk::Vec3 to, float t);
 DawTrackState blendDaw(const DawTrackState& from, const DawTrackState& to, float t);
 
 /// Writes into `out` the mix at fraction `t` (0..1) of the way from `from` to `to`.
-/// Sources are matched by index; extra sources on either side stay as they are in `from`.
+/// Sources are matched by their id; sources the snapshot does not know stay as they are in `from`.
 /// Switches (mute, solo, circling, input) take the target value right away.
 void blendSnapshot(Scene& out, const Scene& from, const Snapshot& to, float t);
 
